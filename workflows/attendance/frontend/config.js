@@ -9,7 +9,9 @@ export function getRuntimeConfig() {
   const rawBaseUrl =
     (savedBaseUrl && savedBaseUrl.trim()) ||
     (globalCfg.apiBaseUrl && String(globalCfg.apiBaseUrl).trim()) ||
-    'http://127.0.0.1:8000';
+    (window.location.pathname.startsWith('/attendance/')
+      ? window.location.origin
+      : 'http://127.0.0.1:8000');
 
   return {
     apiBaseUrl: rawBaseUrl.replace(/\/+$/, ''),

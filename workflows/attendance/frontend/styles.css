@@ -275,6 +275,10 @@ body {
   font-size: 0.82rem;
 }
 
+.banner[hidden] {
+  display: none;
+}
+
 .banner {
   display: flex;
   flex-wrap: wrap;

@@ -1,0 +1,3 @@
+#!/data/data/com.termux/files/usr/bin/sh
+unset LD_PRELOAD
+exec proot -0 -r "$PWD/alpine" -b "$PREFIX/tmp:/run/pg" -b "$HOME/.config/mi/api-key:/run/api-key" -b /dev -b /proc -b "${MI_RELEASE:-$PWD}:/app" -w /app /usr/bin/env -i HOME=/root PATH=/usr/bin:/bin:/usr/sbin:/sbin "$@"

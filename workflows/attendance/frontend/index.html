@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="light dark" />
     <title>WFO Attendance Tracker — MI Server</title>
-    <link rel="stylesheet" href="./styles.css" />
+    <link rel="stylesheet" href="./styles.css?v=2" />
   </head>
   <body>
     <div class="app-shell">
@@ -40,7 +40,7 @@
 
       <div class="banner banner-error" id="connectionBanner" hidden role="alert">
         <div>
-          <strong>Cannot reach backend API</strong>
+          <strong>Attendance request failed</strong>
           <span id="connectionBannerMsg">Check your API Base URL or server status.</span>
         </div>
         <button type="button" class="btn btn-sm" id="bannerSettingsBtn">
@@ -301,6 +301,6 @@
       </form>
     </dialog>
 
-    <script type="module" src="./app.js"></script>
+    <script type="module" src="./app.js?v=2"></script>
   </body>
 </html>

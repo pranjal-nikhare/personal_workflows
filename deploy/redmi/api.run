@@ -1,0 +1,6 @@
+#!/data/data/com.termux/files/usr/bin/sh
+cd "$HOME/server/mi" || exit 1
+if [ -L current ]; then
+    export MI_RELEASE="$(realpath current)"
+fi
+exec ./linux /usr/bin/env PYTHONHOME=/opt/python/usr LD_LIBRARY_PATH=/opt/python/usr/lib /opt/python/usr/bin/python3 serve.py >api.log 2>&1

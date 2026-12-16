@@ -164,7 +164,7 @@ async function apiFetch(path, options = {}) {
     } catch {
       // keep default HTTP status message
     }
-    throw new Error(detail);
+    throw Object.assign(new Error(detail), { status: response.status });
   }
   return response.json();
 }
@@ -362,6 +362,17 @@ function openSettingsDialog() {
   els.settingsDialog.showModal();
 }
 
+function showRequestError(err) {
+  const auth = err.status === 401;
+  els.connectionBanner.querySelector('strong').textContent = auth
+    ? 'API key required'
+    : 'Attendance request failed';
+  els.connectionBannerMsg.textContent = auth
+    ? 'Open Configure API and save a valid key for this browser.'
+    : err.message;
+  els.connectionBanner.hidden = false;
+}
+
 async function refreshAll() {
   try {
     const statusData = await apiFetch('/api/v1/attendance/status');
@@ -379,8 +390,7 @@ async function refreshAll() {
     renderCalendar(calendarData);
     els.connectionBanner.hidden = true;
   } catch (err) {
-    els.connectionBanner.hidden = false;
-    els.connectionBannerMsg.textContent = err.message;
+    showRequestError(err);
   }
 }
 
@@ -392,8 +402,7 @@ async function loadCalendarMonth(year, month) {
     renderCalendar(calendarData);
     els.connectionBanner.hidden = true;
   } catch (err) {
-    els.connectionBanner.hidden = false;
-    els.connectionBannerMsg.textContent = err.message;
+    showRequestError(err);
   }
 }
 
@@ -403,8 +412,7 @@ els.quickToggleBtn.addEventListener('click', async () => {
     await apiFetch('/api/v1/attendance/toggle', { method: 'POST' });
     await refreshAll();
   } catch (err) {
-    els.connectionBanner.hidden = false;
-    els.connectionBannerMsg.textContent = err.message;
+    showRequestError(err);
   } finally {
     els.quickToggleBtn.disabled = false;
   }
@@ -466,8 +474,7 @@ els.dayDialogForm.addEventListener('submit', async (event) => {
     els.dayDialog.close();
     await refreshAll();
   } catch (err) {
-    els.connectionBanner.hidden = false;
-    els.connectionBannerMsg.textContent = err.message;
+    showRequestError(err);
   }
 });
 
@@ -481,8 +488,7 @@ els.resetDayOverrideBtn.addEventListener('click', async () => {
     els.dayDialog.close();
     await refreshAll();
   } catch (err) {
-    els.connectionBanner.hidden = false;
-    els.connectionBannerMsg.textContent = err.message;
+    showRequestError(err);
   }
 });
 
