@@ -32,10 +32,13 @@ const state = {
   statusData: null,
   calendarData: null,
   timerHandle: null,
-  activeStartedAtMs: null,
+  calendarRequest: 0,
+  statusRequest: 0,
 };
 
 const els = {
+  toggleLabel: document.querySelector('#quickToggleBtn span'),
+  dayError: document.getElementById('dayError'),
   timezoneSubtitle: document.getElementById('timezoneSubtitle'),
   liveStatusPill: document.getElementById('liveStatusPill'),
   liveStatusLabel: document.getElementById('liveStatusLabel'),
@@ -178,14 +181,16 @@ function stopLiveTimer() {
 
 function renderLiveStatus(statusData) {
   state.statusData = statusData;
-  els.timezoneSubtitle.textContent = `Today: ${statusData.today} (${statusData.timezone})`;
+  els.timezoneSubtitle.textContent = formatPlainDateLabel(statusData.today);
+  document.getElementById('timezone').textContent = statusData.timezone;
+  els.quickToggleBtn.disabled = false;
 
   stopLiveTimer();
   if (statusData.is_in_office && statusData.active_session) {
     els.liveStatusPill.dataset.state = 'active';
-    els.liveStatusLabel.textContent = 'In Office';
+    els.liveStatusLabel.textContent = 'In office';
     els.liveTimer.hidden = false;
-    els.quickToggleBtn.textContent = 'Check Out';
+    els.toggleLabel.textContent = 'Check out';
 
     const baseElapsed = statusData.active_session.elapsed_seconds;
     const syncedAtMs = Date.now();
@@ -199,10 +204,10 @@ function renderLiveStatus(statusData) {
     els.liveStatusPill.dataset.state = 'idle';
     els.liveStatusLabel.textContent =
       statusData.today_total_seconds > 0
-        ? `Logged ${formatHoursMinutes(Math.floor(statusData.today_total_seconds / 60))} today`
+        ? `${formatHoursMinutes(Math.floor(statusData.today_total_seconds / 60))} logged`
         : 'Not checked in';
     els.liveTimer.hidden = true;
-    els.quickToggleBtn.textContent = 'Check In';
+    els.toggleLabel.textContent = 'Check in';
   }
 }
 
@@ -212,21 +217,27 @@ function renderQuarterSummary(summary) {
   els.targetChip.textContent = `Target ${targetPct}%`;
 
   els.qtdPercent.textContent = `${summary.qtd_percentage.toFixed(1)}%`;
-  els.qtdRatio.textContent = `${summary.wfo_days_qtd} / ${summary.working_days_qtd} working days`;
+  els.qtdRatio.textContent = `${summary.wfo_days_qtd} of ${summary.working_days_qtd} working days`;
   els.qtdProgressFill.style.width = `${Math.min(100, summary.qtd_percentage)}%`;
   els.qtdTargetMarker.style.left = `${targetPct}%`;
 
   els.fullPercent.textContent = `${summary.full_quarter_percentage.toFixed(1)}%`;
-  els.fullRatio.textContent = `${summary.wfo_days_full} / ${summary.working_days_full} working days`;
+  els.fullRatio.textContent = `${summary.wfo_days_full} of ${summary.working_days_full} working days`;
   els.fullProgressFill.style.width = `${Math.min(100, summary.full_quarter_percentage)}%`;
   els.fullTargetMarker.style.left = `${targetPct}%`;
 
-  if (summary.days_needed_for_target === 0) {
-    els.targetGuidance.textContent = `Target of ${targetPct}% achieved for Q${summary.quarter}.`;
-  } else if (summary.days_needed_for_target > summary.remaining_weekdays) {
-    els.targetGuidance.textContent = `Need ${summary.days_needed_for_target} more office days (${summary.remaining_weekdays} weekdays remaining).`;
+  const needed = summary.days_needed_for_target;
+  const remaining = summary.remaining_weekdays;
+  if (needed === 0) {
+    els.targetGuidance.textContent = 'Quarterly target reached.';
+  } else if (remaining === 0) {
+    els.targetGuidance.textContent = `${needed} office ${needed === 1 ? 'day' : 'days'} short of target.`;
   } else {
-    els.targetGuidance.textContent = `Need ${summary.days_needed_for_target} more office day(s) across ${summary.remaining_weekdays} remaining weekdays.`;
+    const days = `${needed} more office ${needed === 1 ? 'day' : 'days'}`;
+    const left = `${remaining} ${remaining === 1 ? 'weekday' : 'weekdays'} left`;
+    els.targetGuidance.textContent = needed > remaining
+      ? `${days} needed, but only ${left}.`
+      : `${days} to reach your target. ${left}.`;
   }
 
   els.totalHoursLabel.textContent = `${formatHoursMinutes(summary.total_office_minutes)} in office`;
@@ -247,7 +258,7 @@ function renderCalendar(calendarData) {
     const q = Number(tab.dataset.quarter);
     const active = q === calendarData.quarter;
     tab.classList.toggle('is-active', active);
-    tab.setAttribute('aria-selected', active ? 'true' : 'false');
+    tab.setAttribute('aria-pressed', active ? 'true' : 'false');
   }
 
   renderQuarterSummary(calendarData.quarter_summary);
@@ -268,7 +279,10 @@ function renderCalendar(calendarData) {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'day-cell';
-    if (day.is_today) btn.classList.add('is-today');
+    if (day.is_today) {
+      btn.classList.add('is-today');
+      btn.setAttribute('aria-current', 'date');
+    }
     btn.dataset.status = day.effective_status;
     btn.dataset.date = day.date;
 
@@ -278,6 +292,7 @@ function renderCalendar(calendarData) {
       `${formatPlainDateLabel(day.date)}: ${statusLabel}${day.is_overridden ? ' (manual)' : ''}`
     );
 
+    btn.title = btn.getAttribute('aria-label');
     const topRow = document.createElement('div');
     topRow.className = 'day-cell-top';
     const numSpan = document.createElement('span');
@@ -294,11 +309,6 @@ function renderCalendar(calendarData) {
 
     const bottomRow = document.createElement('div');
     bottomRow.className = 'day-cell-bottom';
-    const statusTag = document.createElement('span');
-    statusTag.className = 'day-status-tag';
-    statusTag.textContent = statusLabel;
-    bottomRow.appendChild(statusTag);
-
     if (day.total_office_minutes > 0) {
       const hoursTag = document.createElement('span');
       hoursTag.className = 'day-hours';
@@ -313,11 +323,12 @@ function renderCalendar(calendarData) {
 }
 
 function openDayDialog(day) {
+  els.dayError.textContent = '';
   state.selectedDay = day;
   els.dayDialogTitle.textContent = formatPlainDateLabel(day.date);
   els.dayDialogSubtitle.textContent = day.is_overridden
-    ? 'Manual Override Active'
-    : 'Automatic Status';
+    ? 'Manually set'
+    : 'Automatic status';
   els.dayTrackedTotal.textContent = formatHoursMinutes(day.total_office_minutes);
 
   els.daySessionList.replaceChildren();
@@ -363,6 +374,11 @@ function openSettingsDialog() {
 }
 
 function showRequestError(err) {
+  if (els.dayDialog.open) {
+    els.dayError.textContent = err.message;
+    els.dayDialog.scrollTop = 0;
+    return;
+  }
   const auth = err.status === 401;
   els.connectionBanner.querySelector('strong').textContent = auth
     ? 'API key required'
@@ -374,9 +390,13 @@ function showRequestError(err) {
 }
 
 async function refreshAll() {
+  const request = ++state.statusRequest;
+  const calendarRequest = ++state.calendarRequest;
   try {
     const statusData = await apiFetch('/api/v1/attendance/status');
+    if (request !== state.statusRequest) return;
     renderLiveStatus(statusData);
+    if (calendarRequest !== state.calendarRequest) return;
 
     if (state.year === null || state.month === null) {
       const todayParts = parseIsoDateParts(statusData.today);
@@ -384,25 +404,32 @@ async function refreshAll() {
       state.month = todayParts.month;
     }
 
-    const calendarData = await apiFetch(
-      `/api/v1/attendance/calendar?year=${state.year}&month=${state.month}`
-    );
-    renderCalendar(calendarData);
-    els.connectionBanner.hidden = true;
+    await loadCalendarMonth(state.year, state.month);
   } catch (err) {
+    if (request !== state.statusRequest) return;
+    stopLiveTimer();
+    state.statusData = null;
+    els.liveStatusPill.dataset.state = 'idle';
+    els.liveStatusLabel.textContent = 'No status';
+    els.timezoneSubtitle.textContent = 'Today';
+    els.liveTimer.hidden = true;
+    els.quickToggleBtn.disabled = true;
+    els.toggleLabel.textContent = 'Check in';
     showRequestError(err);
   }
 }
 
 async function loadCalendarMonth(year, month) {
+  const request = ++state.calendarRequest;
   try {
     const calendarData = await apiFetch(
       `/api/v1/attendance/calendar?year=${year}&month=${month}`
     );
+    if (request !== state.calendarRequest) return;
     renderCalendar(calendarData);
-    els.connectionBanner.hidden = true;
+    if (state.statusData) els.connectionBanner.hidden = true;
   } catch (err) {
-    showRequestError(err);
+    if (request === state.calendarRequest) showRequestError(err);
   }
 }
 
@@ -413,7 +440,6 @@ els.quickToggleBtn.addEventListener('click', async () => {
     await refreshAll();
   } catch (err) {
     showRequestError(err);
-  } finally {
     els.quickToggleBtn.disabled = false;
   }
 });

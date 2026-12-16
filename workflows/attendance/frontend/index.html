@@ -2,42 +2,27 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="color-scheme" content="light dark" />
     <title>WFO Attendance Tracker — MI Server</title>
-    <link rel="stylesheet" href="./styles.css?v=2" />
+    <link rel="stylesheet" href="./styles.css?v=3" />
   </head>
   <body>
-    <div class="app-shell">
-      <header class="topbar">
-        <div class="brand-group">
-          <div class="brand-badge" aria-hidden="true">MI</div>
-          <div>
-            <h1>WFO Attendance</h1>
-            <p class="subtitle" id="timezoneSubtitle">Loading status…</p>
-          </div>
-        </div>
-
-        <div class="topbar-actions">
-          <div class="live-pill" id="liveStatusPill" data-state="idle">
-            <span class="pulse-dot" aria-hidden="true"></span>
-            <span id="liveStatusLabel">Checking…</span>
-            <span class="live-timer" id="liveTimer" hidden>00:00:00</span>
-          </div>
-          <button type="button" class="btn btn-primary" id="quickToggleBtn">
-            Check In
-          </button>
-          <button
-            type="button"
-            class="btn btn-ghost"
-            id="openSettingsBtn"
-            aria-label="Open API settings"
-          >
-            Settings
-          </button>
-        </div>
+    <main class="app-shell">
+      <header>
+        <svg class="brand" viewBox="0 0 32 32" aria-hidden="true">
+          <rect x="2" y="5" width="28" height="26" rx="7" fill="currentColor"/>
+          <path d="M10 2v6m12-6v6" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+          <path d="m10 18 4 4 8-9" fill="none" stroke="white" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.6"/>
+        </svg>
+        <h1>Attendance</h1>
+        <button id="openSettingsBtn" aria-label="Open API settings" title="Settings">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="m10 2-.7 2.2-2 .9-2.2-1-2 3.6 1.8 1.6v4.9l-1.8 1.7 2 3.6 2.3-.9 2 .9L10 22h4l.7-2.5 2-.9 2.2.9 2-3.6-1.8-1.7V9.3l1.8-1.6-2-3.6-2.2 1-2-.9L14 2Z"/>
+            <circle cx="12" cy="12" r="3.3"/>
+          </svg>
+        </button>
       </header>
-
       <div class="banner banner-error" id="connectionBanner" hidden role="alert">
         <div>
           <strong>Attendance request failed</strong>
@@ -48,98 +33,29 @@
         </button>
       </div>
 
-      <section class="summary-grid" aria-label="Quarterly WFO Metrics">
-        <article class="card metric-card">
-          <div class="card-head">
-            <span class="card-eyebrow">Quarter-to-Date WFO</span>
-            <span class="quarter-chip" id="qtdQuarterLabel">Q4 2026</span>
-          </div>
-          <div class="metric-row">
-            <strong class="metric-value" id="qtdPercent">—%</strong>
-            <span class="metric-detail" id="qtdRatio">0 / 0 working days</span>
-          </div>
-          <div class="progress-track" aria-hidden="true">
-            <div class="progress-fill" id="qtdProgressFill"></div>
-            <div class="target-marker" id="qtdTargetMarker" title="Target"></div>
-          </div>
-          <p class="metric-footnote" id="qtdFootnote">
-            Includes Office check-ins &amp; Office-related work; Leaves excluded.
-          </p>
-        </article>
-
-        <article class="card metric-card">
-          <div class="card-head">
-            <span class="card-eyebrow">Full-Quarter WFO</span>
-            <span class="target-chip" id="targetChip">Target 60%</span>
-          </div>
-          <div class="metric-row">
-            <strong class="metric-value" id="fullPercent">—%</strong>
-            <span class="metric-detail" id="fullRatio">0 / 0 working days</span>
-          </div>
-          <div class="progress-track" aria-hidden="true">
-            <div class="progress-fill progress-fill-secondary" id="fullProgressFill"></div>
-            <div class="target-marker" id="fullTargetMarker" title="Target"></div>
-          </div>
-          <p class="metric-footnote" id="targetGuidance">Loading target guidance…</p>
-        </article>
-
-        <article class="card breakdown-card">
-          <div class="card-head">
-            <span class="card-eyebrow">Quarter Breakdown</span>
-            <span class="metric-detail" id="totalHoursLabel">0h 0m in office</span>
-          </div>
-          <dl class="breakdown-list">
-            <div class="breakdown-item">
-              <dt><span class="swatch swatch-office"></span> Office</dt>
-              <dd id="countOffice">0</dd>
-            </div>
-            <div class="breakdown-item">
-              <dt><span class="swatch swatch-office-work"></span> Office Work / Corrected</dt>
-              <dd id="countOfficeWork">0</dd>
-            </div>
-            <div class="breakdown-item">
-              <dt><span class="swatch swatch-leave"></span> Leave (excluded)</dt>
-              <dd id="countLeave">0</dd>
-            </div>
-            <div class="breakdown-item">
-              <dt><span class="swatch swatch-wfh"></span> WFH (QTD)</dt>
-              <dd id="countWfh">0</dd>
-            </div>
-          </dl>
-        </article>
+      <section class="today" aria-label="Today">
+        <p id="timezoneSubtitle">Loading today…</p>
+        <div id="liveStatusPill" role="status">
+          <span id="liveStatusLabel">Checking status…</span>
+          <span id="liveTimer" aria-live="off" hidden></span>
+        </div>
+        <button class="btn-primary" id="quickToggleBtn" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3h6v18h-6M3 12h12m-5-5 5 5-5 5"/></svg>
+          <span>Check in</span>
+        </button>
       </section>
 
-      <section class="card calendar-card" aria-label="Attendance Calendar">
-        <div class="calendar-toolbar">
-          <div class="quarter-tabs" role="tablist" aria-label="Select Quarter">
-            <button type="button" class="tab-btn" data-quarter="1" role="tab">Q1</button>
-            <button type="button" class="tab-btn" data-quarter="2" role="tab">Q2</button>
-            <button type="button" class="tab-btn" data-quarter="3" role="tab">Q3</button>
-            <button type="button" class="tab-btn" data-quarter="4" role="tab">Q4</button>
-          </div>
-
-          <div class="month-nav">
-            <button type="button" class="btn btn-ghost btn-sm" id="prevMonthBtn" aria-label="Previous month">
-              &larr;
-            </button>
-            <h2 class="month-title" id="monthTitle">December 2026</h2>
-            <button type="button" class="btn btn-ghost btn-sm" id="nextMonthBtn" aria-label="Next month">
-              &rarr;
-            </button>
-            <button type="button" class="btn btn-ghost btn-sm" id="todayBtn">
-              Today
-            </button>
-          </div>
+      <section class="calendar" aria-label="Attendance calendar">
+        <div class="month-nav">
+          <h2 id="monthTitle" aria-live="polite">Calendar</h2>
+          <button id="todayBtn">Today</button>
+          <button id="prevMonthBtn" aria-label="Previous month">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>
+          </button>
+          <button id="nextMonthBtn" aria-label="Next month">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+          </button>
         </div>
-
-        <div class="legend" aria-label="Status legend">
-          <span class="legend-item"><span class="swatch swatch-office"></span> Office</span>
-          <span class="legend-item"><span class="swatch swatch-office-work"></span> Office Work / Corrected</span>
-          <span class="legend-item"><span class="swatch swatch-leave"></span> Leave</span>
-          <span class="legend-item"><span class="swatch swatch-wfh"></span> WFH</span>
-          <span class="legend-item"><span class="swatch swatch-weekend"></span> Weekend</span>
-        </div>
-
         <div class="calendar-weekdays" aria-hidden="true">
           <span>Mon</span>
           <span>Tue</span>
@@ -150,9 +66,68 @@
           <span>Sun</span>
         </div>
 
-        <div class="calendar-grid" id="calendarGrid" role="grid" aria-label="Month days"></div>
+        <div class="calendar-grid" id="calendarGrid" role="group" aria-label="Month days"></div>
+        <div class="legend" aria-label="Status legend">
+          <span class="legend-item"><span class="swatch swatch-office"></span> Office</span>
+          <span class="legend-item"><span class="swatch swatch-office-work"></span> Office work</span>
+          <span class="legend-item"><span class="swatch swatch-leave"></span> Leave</span>
+          <span class="legend-item"><span class="swatch swatch-wfh"></span> WFH</span>
+
+        </div>
+
       </section>
-    </div>
+
+      <section class="summary" aria-label="Quarterly office attendance">
+        <div class="row">
+          <h2 id="qtdQuarterLabel">Quarter</h2>
+          <span id="targetChip"></span>
+        </div>
+          <div class="quarter-tabs" role="group" aria-label="Select Quarter">
+            <button type="button" class="tab-btn" data-quarter="1">Q1</button>
+            <button type="button" class="tab-btn" data-quarter="2">Q2</button>
+            <button type="button" class="tab-btn" data-quarter="3">Q3</button>
+            <button type="button" class="tab-btn" data-quarter="4">Q4</button>
+          </div>
+
+        <div class="metric">
+          <div class="row"><strong>Office days so far</strong><b id="qtdPercent">—</b></div>
+          <div class="progress-track" aria-hidden="true">
+            <div id="qtdProgressFill"></div><i id="qtdTargetMarker"></i>
+          </div>
+          <span id="qtdRatio"></span>
+        </div>
+        <div class="metric">
+          <div class="row"><strong>Full quarter</strong><b id="fullPercent">—</b></div>
+          <div class="progress-track" aria-hidden="true">
+            <div id="fullProgressFill"></div><i id="fullTargetMarker"></i>
+          </div>
+          <span id="fullRatio"></span>
+        </div>
+        <p id="targetGuidance"></p>
+        <details>
+          <summary>Breakdown <span id="totalHoursLabel"></span></summary>
+          <dl class="breakdown-list">
+            <div class="breakdown-item">
+              <dt><span class="swatch swatch-office"></span> Office</dt>
+              <dd id="countOffice">0</dd>
+            </div>
+            <div class="breakdown-item">
+              <dt><span class="swatch swatch-office-work"></span> Office work / corrected</dt>
+              <dd id="countOfficeWork">0</dd>
+            </div>
+            <div class="breakdown-item">
+              <dt><span class="swatch swatch-leave"></span> Leave (excluded)</dt>
+              <dd id="countLeave">0</dd>
+            </div>
+            <div class="breakdown-item">
+              <dt><span class="swatch swatch-wfh"></span> WFH to date</dt>
+              <dd id="countWfh">0</dd>
+            </div>
+          </dl>
+        </details>
+      </section>
+      <footer id="timezone"></footer>
+    </main>
 
     <dialog id="dayDialog" closedby="any" aria-labelledby="dayDialogTitle">
       <form class="dialog-panel" id="dayDialogForm">
@@ -172,30 +147,31 @@
         </div>
 
         <div class="dialog-body">
+          <p id="dayError" role="alert"></p>
           <div class="session-summary-box" id="daySessionsBox">
             <div class="session-summary-head">
-              <span>Tracked Office Time</span>
+              <span>Time in office</span>
               <strong id="dayTrackedTotal">0m</strong>
             </div>
             <ul class="session-list" id="daySessionList"></ul>
           </div>
 
           <fieldset class="status-fieldset">
-            <legend>Set Day Status</legend>
+            <legend>Day status</legend>
             <div class="status-options">
               <label class="status-option">
                 <input type="radio" name="dayStatus" value="office" />
                 <span class="status-option-body">
                   <strong>Office</strong>
-                  <small>Counts as WFO day</small>
+                  <small>Counts as an office day</small>
                 </span>
               </label>
 
               <label class="status-option">
                 <input type="radio" name="dayStatus" value="office_work" />
                 <span class="status-option-body">
-                  <strong>Office Work / Corrected</strong>
-                  <small>Offsite, client visit, or missed shortcut — counts as WFO</small>
+                  <strong>Office work / correction</strong>
+                  <small>Offsite or missed check-in. Counts as an office day.</small>
                 </span>
               </label>
 
@@ -203,7 +179,7 @@
                 <input type="radio" name="dayStatus" value="leave" />
                 <span class="status-option-body">
                   <strong>Leave</strong>
-                  <small>Excluded from quarterly working days denominator</small>
+                  <small>Excluded from working days</small>
                 </span>
               </label>
 
@@ -211,7 +187,7 @@
                 <input type="radio" name="dayStatus" value="wfh" />
                 <span class="status-option-body">
                   <strong>WFH</strong>
-                  <small>Work from home (counts in denominator, not WFO)</small>
+                  <small>Working from home</small>
                 </span>
               </label>
             </div>
@@ -230,7 +206,7 @@
 
         <div class="dialog-footer">
           <button type="button" class="btn btn-ghost" id="resetDayOverrideBtn" hidden>
-            Reset to Auto
+            Use automatic
           </button>
           <div class="dialog-footer-right">
             <button type="button" class="btn btn-ghost" id="cancelDayDialogBtn">
@@ -248,8 +224,8 @@
       <form class="dialog-panel" id="settingsDialogForm">
         <div class="dialog-header">
           <div>
-            <p class="card-eyebrow">Deployment &amp; Auth</p>
-            <h2 id="settingsDialogTitle">API Settings</h2>
+            <p class="card-eyebrow">Connection</p>
+            <h2 id="settingsDialogTitle">API settings</h2>
           </div>
           <button
             type="button"
@@ -263,7 +239,7 @@
 
         <div class="dialog-body">
           <label class="field-label" for="apiBaseUrlInput">
-            Backend API Base URL
+            API base URL
             <input
               type="url"
               id="apiBaseUrlInput"
@@ -273,12 +249,12 @@
           </label>
 
           <label class="field-label" for="apiKeyInput">
-            API Key (optional, matches backend API_KEY)
+            API key (optional)
             <input
               type="password"
               id="apiKeyInput"
               autocomplete="off"
-              placeholder="Leave blank if API_KEY is disabled"
+              placeholder="Enter key if required"
             />
           </label>
 
@@ -287,20 +263,20 @@
 
         <div class="dialog-footer">
           <button type="button" class="btn btn-ghost" id="resetSettingsBtn">
-            Reset Default
+            Use defaults
           </button>
           <div class="dialog-footer-right">
             <button type="button" class="btn btn-ghost" id="testConnectionBtn">
-              Test Connection
+              Test
             </button>
             <button type="submit" class="btn btn-primary">
-              Save Settings
+              Save
             </button>
           </div>
         </div>
       </form>
     </dialog>
 
-    <script type="module" src="./app.js?v=2"></script>
+    <script type="module" src="./app.js?v=3"></script>
   </body>
 </html>
