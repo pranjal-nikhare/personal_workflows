@@ -140,6 +140,68 @@ class AttendanceWorkflowTests(unittest.TestCase):
             "postgresql+psycopg://dev_user:postgres@127.0.0.1:5433/mi_attendance",
         )
 
+    def test_holidays_exclude_weekdays_only_and_are_separate_from_leave(self) -> None:
+        app = self._make_app()
+        base = "/api/v1/attendance"
+        _, before = asgi_request(app, "GET", f"{base}/quarter")
+        for day in ("08", "10", "12"):  # past Thursday, Saturday, future Monday
+            code, result = asgi_request(
+                app, "PUT", f"{base}/days/2026-10-{day}", {"status": "holiday"}
+            )
+            self.assertEqual(code, 200)
+            self.assertEqual(result["day"]["effective_status"], "holiday")
+
+        _, after = asgi_request(app, "GET", f"{base}/quarter")
+        summary = after["summary"]
+        self.assertEqual(summary["holiday_days_qtd"], 1)
+        self.assertEqual(summary["holiday_days_full"], 2)
+        self.assertEqual(summary["leave_days_full"], 0)
+        self.assertEqual(summary["remaining_weekdays"], before["summary"]["remaining_weekdays"] - 1)
+        self.assertEqual(summary["days_needed_for_target"], 39)
+        self.assertEqual(after["months"][0]["holiday_days"], 2)
+        for period, excluded in (("qtd", 1), ("full", 2)):
+            key = f"working_days_{period}"
+            self.assertEqual(summary[key], before["summary"][key] - excluded)
+            self.assertEqual(after["months"][0][key], before["months"][0][key] - excluded)
+        _, cleared = asgi_request(app, "DELETE", f"{base}/days/2026-10-08/override")
+        self.assertEqual(cleared["quarter_summary"]["holiday_days_qtd"], 0)
+
+    def test_delete_one_session_preserves_other_entries_and_updates_totals(self) -> None:
+        app = self._make_app()
+        base = "/api/v1/attendance"
+        day = f"{base}/days/2026-10-09"
+        asgi_request(app, "POST", f"{base}/check-in")
+        self.clock.advance(minutes=45)
+        asgi_request(app, "POST", f"{base}/check-out")
+        asgi_request(app, "POST", f"{base}/check-in")
+        self.clock.advance(minutes=10)
+        _, status = asgi_request(app, "GET", f"{base}/status")
+        first, active = status["today_sessions"]
+        asgi_request(app, "PUT", day, {"status": "leave", "note": "Vacation"})
+
+        path = f"{day}/sessions/{first['id']}"
+        self.assertEqual(asgi_request(app, "DELETE", path.replace("10-09", "10-08"))[0], 404)
+        code, result = asgi_request(app, "DELETE", path)
+        self.assertEqual(code, 200)
+        self.assertEqual(result["day"]["sessions"], [active])
+        self.assertEqual(result["day"]["total_office_minutes"], 10)
+        self.assertEqual(result["day"]["effective_status"], "leave")
+        self.assertEqual(result["day"]["note"], "Vacation")
+        self.assertEqual(asgi_request(app, "DELETE", path)[0], 404)
+
+        _, result = asgi_request(app, "DELETE", f"{day}/override")
+        self.assertEqual(result["day"]["effective_status"], "office")
+        self.assertIsNone(result["day"]["note"])
+        self.assertEqual(result["quarter_summary"]["wfo_days_qtd"], 1)
+        code, result = asgi_request(app, "DELETE", f"{day}/sessions/{active['id']}")
+        self.assertEqual(code, 200)
+        self.assertEqual(result["day"]["effective_status"], "wfh")
+        self.assertEqual(result["quarter_summary"]["wfo_days_qtd"], 0)
+        _, status = asgi_request(app, "GET", f"{base}/status")
+        self.assertFalse(status["is_in_office"])
+        self.assertEqual(status["today_sessions"], [])
+        self.assertEqual(status["today_total_seconds"], 0)
+
     def test_checkin_idempotent_checkout_and_multi_session(self) -> None:
         app = self._make_app()
 

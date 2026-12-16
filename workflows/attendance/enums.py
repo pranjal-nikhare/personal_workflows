@@ -11,6 +11,7 @@ class DayStatus(str, Enum):
     OFFICE = "office"
     WFH = "wfh"
     LEAVE = "leave"
+    HOLIDAY = "holiday"
     OFFICE_WORK = "office_work"
 
 
@@ -20,6 +21,7 @@ class CalendarDisplayStatus(str, Enum):
     OFFICE = "office"
     WFH = "wfh"
     LEAVE = "leave"
+    HOLIDAY = "holiday"
     OFFICE_WORK = "office_work"
     WEEKEND = "weekend"
     UPCOMING = "upcoming"

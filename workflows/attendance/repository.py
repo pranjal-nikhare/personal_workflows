@@ -10,7 +10,7 @@ from abc import ABC, abstractmethod
 from datetime import date, datetime, timezone
 from pathlib import Path
 
-from sqlalchemy import or_, select
+from sqlalchemy import delete, or_, select
 from sqlalchemy.orm import Session, joinedload
 
 from workflows.attendance.enums import DayStatus
@@ -63,6 +63,10 @@ class AttendanceRepository(ABC):
         auto_closed: bool = False,
     ) -> SessionRecord:
         """Close an existing open office session."""
+
+    @abstractmethod
+    def delete_session(self, day_date: date, session_id: str) -> bool:
+        """Delete only the matching session on this date."""
 
     @abstractmethod
     def get_sessions_in_range(self, start: date, end: date) -> list[SessionRecord]:
@@ -235,6 +239,16 @@ class JsonFileAttendanceRepository(AttendanceRepository):
                     return updated
             raise KeyError(f"Session {session_id} not found")
 
+    def delete_session(self, day_date: date, session_id: str) -> bool:
+        with self._lock:
+            data = self._read_data()
+            for index, item in enumerate(data["sessions"]):
+                if item["id"] == session_id and item["day_date"] == day_date.isoformat():
+                    del data["sessions"][index]
+                    self._write_data(data)
+                    return True
+            return False
+
     def get_sessions_in_range(self, start: date, end: date) -> list[SessionRecord]:
         with self._lock:
             data = self._read_data()
@@ -379,6 +393,15 @@ class PostgresAttendanceRepository(AttendanceRepository):
         self._db.commit()
         self._db.refresh(model)
         return self._to_session_record(model)
+
+    def delete_session(self, day_date: date, session_id: str) -> bool:
+        stmt = delete(OfficeSessionModel).where(
+            OfficeSessionModel.id == session_id,
+            OfficeSessionModel.day_date == day_date,
+        ).returning(OfficeSessionModel.id)
+        deleted = self._db.scalar(stmt)
+        self._db.commit()
+        return deleted is not None
 
     def get_sessions_in_range(self, start: date, end: date) -> list[SessionRecord]:
         stmt = (

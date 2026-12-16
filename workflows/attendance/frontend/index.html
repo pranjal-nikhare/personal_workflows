@@ -4,22 +4,18 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="color-scheme" content="light dark" />
-    <title>WFO Attendance Tracker — MI Server</title>
-    <link rel="stylesheet" href="./styles.css?v=3" />
+    <title>Work log</title>
+    <link rel="stylesheet" href="./styles.css?v=5" />
   </head>
   <body>
     <main class="app-shell">
       <header>
-        <svg class="brand" viewBox="0 0 32 32" aria-hidden="true">
-          <rect x="2" y="5" width="28" height="26" rx="7" fill="currentColor"/>
-          <path d="M10 2v6m12-6v6" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
-          <path d="m10 18 4 4 8-9" fill="none" stroke="white" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.6"/>
-        </svg>
-        <h1>Attendance</h1>
+        <h1 id="timezoneSubtitle">Today</h1>
         <button id="openSettingsBtn" aria-label="Open API settings" title="Settings">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="m10 2-.7 2.2-2 .9-2.2-1-2 3.6 1.8 1.6v4.9l-1.8 1.7 2 3.6 2.3-.9 2 .9L10 22h4l.7-2.5 2-.9 2.2.9 2-3.6-1.8-1.7V9.3l1.8-1.6-2-3.6-2.2 1-2-.9L14 2Z"/>
-            <circle cx="12" cy="12" r="3.3"/>
+          <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor" stroke="none">
+            <circle cx="5" cy="12" r="1.8"/>
+            <circle cx="12" cy="12" r="1.8"/>
+            <circle cx="19" cy="12" r="1.8"/>
           </svg>
         </button>
       </header>
@@ -34,8 +30,10 @@
       </div>
 
       <section class="today" aria-label="Today">
-        <p id="timezoneSubtitle">Loading today…</p>
         <div id="liveStatusPill" role="status">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/>
+          </svg>
           <span id="liveStatusLabel">Checking status…</span>
           <span id="liveTimer" aria-live="off" hidden></span>
         </div>
@@ -71,26 +69,28 @@
           <span class="legend-item"><span class="swatch swatch-office"></span> Office</span>
           <span class="legend-item"><span class="swatch swatch-office-work"></span> Office work</span>
           <span class="legend-item"><span class="swatch swatch-leave"></span> Leave</span>
+          <span class="legend-item"><span class="swatch swatch-holiday"></span> Holiday</span>
           <span class="legend-item"><span class="swatch swatch-wfh"></span> WFH</span>
-
         </div>
 
       </section>
 
       <section class="summary" aria-label="Quarterly office attendance">
         <div class="row">
-          <h2 id="qtdQuarterLabel">Quarter</h2>
-          <span id="targetChip"></span>
+          <h2>Office days</h2>
+          <label class="quarter-picker">
+            <select id="quarterSelect" disabled aria-label="Select quarter">
+              <option value="1">Q1</option>
+              <option value="2">Q2</option>
+              <option value="3">Q3</option>
+              <option value="4">Q4</option>
+            </select>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          </label>
         </div>
-          <div class="quarter-tabs" role="group" aria-label="Select Quarter">
-            <button type="button" class="tab-btn" data-quarter="1">Q1</button>
-            <button type="button" class="tab-btn" data-quarter="2">Q2</button>
-            <button type="button" class="tab-btn" data-quarter="3">Q3</button>
-            <button type="button" class="tab-btn" data-quarter="4">Q4</button>
-          </div>
 
         <div class="metric">
-          <div class="row"><strong>Office days so far</strong><b id="qtdPercent">—</b></div>
+          <div class="row"><strong>To date</strong><b id="qtdPercent">—</b></div>
           <div class="progress-track" aria-hidden="true">
             <div id="qtdProgressFill"></div><i id="qtdTargetMarker"></i>
           </div>
@@ -103,7 +103,10 @@
           </div>
           <span id="fullRatio"></span>
         </div>
-        <p id="targetGuidance"></p>
+        <div class="guidance">
+          <strong id="targetChip"></strong>
+          <span id="targetGuidance"></span>
+        </div>
         <details>
           <summary>Breakdown <span id="totalHoursLabel"></span></summary>
           <dl class="breakdown-list">
@@ -118,6 +121,10 @@
             <div class="breakdown-item">
               <dt><span class="swatch swatch-leave"></span> Leave (excluded)</dt>
               <dd id="countLeave">0</dd>
+            </div>
+            <div class="breakdown-item">
+              <dt><span class="swatch swatch-holiday"></span> Holidays (excluded)</dt>
+              <dd id="countHoliday">0</dd>
             </div>
             <div class="breakdown-item">
               <dt><span class="swatch swatch-wfh"></span> WFH to date</dt>
@@ -154,6 +161,7 @@
               <strong id="dayTrackedTotal">0m</strong>
             </div>
             <ul class="session-list" id="daySessionList"></ul>
+            <small id="automaticDayHint" hidden></small>
           </div>
 
           <fieldset class="status-fieldset">
@@ -184,6 +192,14 @@
               </label>
 
               <label class="status-option">
+                <input type="radio" name="dayStatus" value="holiday" />
+                <span class="status-option-body">
+                  <strong>Holiday</strong>
+                  <small>Public or company holiday. Excluded from working days.</small>
+                </span>
+              </label>
+
+              <label class="status-option">
                 <input type="radio" name="dayStatus" value="wfh" />
                 <span class="status-option-body">
                   <strong>WFH</strong>
@@ -206,7 +222,7 @@
 
         <div class="dialog-footer">
           <button type="button" class="btn btn-ghost" id="resetDayOverrideBtn" hidden>
-            Use automatic
+            Delete status
           </button>
           <div class="dialog-footer-right">
             <button type="button" class="btn btn-ghost" id="cancelDayDialogBtn">
@@ -277,6 +293,6 @@
       </form>
     </dialog>
 
-    <script type="module" src="./app.js?v=3"></script>
+    <script type="module" src="./app.js?v=5"></script>
   </body>
 </html>

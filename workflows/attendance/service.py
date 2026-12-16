@@ -28,6 +28,9 @@ from workflows.attendance.schemas import (
 )
 
 
+NON_WORKING = {CalendarDisplayStatus.LEAVE, CalendarDisplayStatus.HOLIDAY}
+
+
 def quarter_for_month(month: int) -> int:
     """Return quarter number (1..4) for a calendar month (1..12)."""
     return (month - 1) // 3 + 1
@@ -175,12 +178,14 @@ class AttendanceService:
 
         total_weekdays_qtd = 0
         leave_days_qtd = 0
+        holiday_days_qtd = 0
         office_days_qtd = 0
         office_work_days_qtd = 0
         wfh_days_qtd = 0
 
         total_weekdays_full = 0
         leave_days_full = 0
+        holiday_days_full = 0
         office_days_full = 0
         office_work_days_full = 0
         wfh_days_full = 0
@@ -197,7 +202,7 @@ class AttendanceService:
                 total_weekdays_full += 1
                 if in_qtd:
                     total_weekdays_qtd += 1
-                if item.date > today and item.effective_status != CalendarDisplayStatus.LEAVE:
+                if item.date > today and item.effective_status not in NON_WORKING:
                     remaining_weekdays += 1
 
             if item.effective_status == CalendarDisplayStatus.LEAVE:
@@ -205,6 +210,10 @@ class AttendanceService:
                     leave_days_full += 1
                     if in_qtd:
                         leave_days_qtd += 1
+            elif item.effective_status == CalendarDisplayStatus.HOLIDAY and is_weekday:
+                holiday_days_full += 1
+                if in_qtd:
+                    holiday_days_qtd += 1
             elif item.effective_status == CalendarDisplayStatus.OFFICE:
                 office_days_full += 1
                 if in_qtd:
@@ -219,7 +228,7 @@ class AttendanceService:
                     wfh_days_qtd += 1
 
         wfo_days_qtd = office_days_qtd + office_work_days_qtd
-        working_days_qtd = max(0, total_weekdays_qtd - leave_days_qtd)
+        working_days_qtd = max(0, total_weekdays_qtd - leave_days_qtd - holiday_days_qtd)
         qtd_percentage = (
             round((wfo_days_qtd / working_days_qtd) * 100.0, 1)
             if working_days_qtd > 0
@@ -227,7 +236,7 @@ class AttendanceService:
         )
 
         wfo_days_full = office_days_full + office_work_days_full
-        working_days_full = max(0, total_weekdays_full - leave_days_full)
+        working_days_full = max(0, total_weekdays_full - leave_days_full - holiday_days_full)
         full_quarter_percentage = (
             round((wfo_days_full / working_days_full) * 100.0, 1)
             if working_days_full > 0
@@ -248,11 +257,13 @@ class AttendanceService:
             target_percentage=self._attendance_settings.wfo_target_percent,
             total_weekdays_qtd=total_weekdays_qtd,
             leave_days_qtd=leave_days_qtd,
+            holiday_days_qtd=holiday_days_qtd,
             working_days_qtd=working_days_qtd,
             wfo_days_qtd=wfo_days_qtd,
             qtd_percentage=qtd_percentage,
             total_weekdays_full=total_weekdays_full,
             leave_days_full=leave_days_full,
+            holiday_days_full=holiday_days_full,
             working_days_full=working_days_full,
             wfo_days_full=wfo_days_full,
             full_quarter_percentage=full_quarter_percentage,
@@ -442,20 +453,10 @@ class AttendanceService:
 
         for m in range(start_month, start_month + 3):
             m_days = [d for d in day_items if d.date.month == m]
-            wd_qtd = sum(1 for d in m_days if not d.is_weekend and d.date <= summary.as_of_date)
-            wd_full = sum(1 for d in m_days if not d.is_weekend)
-            leave_qtd = sum(
-                1
-                for d in m_days
-                if not d.is_weekend
-                and d.date <= summary.as_of_date
-                and d.effective_status == CalendarDisplayStatus.LEAVE
-            )
-            leave_full = sum(
-                1
-                for d in m_days
-                if not d.is_weekend and d.effective_status == CalendarDisplayStatus.LEAVE
-            )
+            weekdays = [d for d in m_days if not d.is_weekend]
+            working = [d for d in weekdays if d.effective_status not in NON_WORKING]
+            working_full = len(working)
+            working_qtd = sum(d.date <= summary.as_of_date for d in working)
             wfo_qtd = sum(
                 1
                 for d in m_days
@@ -469,8 +470,6 @@ class AttendanceService:
                 if d.effective_status
                 in {CalendarDisplayStatus.OFFICE, CalendarDisplayStatus.OFFICE_WORK}
             )
-            working_qtd = max(0, wd_qtd - leave_qtd)
-            working_full = max(0, wd_full - leave_full)
 
             months.append(
                 QuarterMonthBreakdown(
@@ -500,7 +499,10 @@ class AttendanceService:
                         for d in m_days
                         if d.effective_status == CalendarDisplayStatus.OFFICE_WORK
                     ),
-                    leave_days=leave_full,
+                    leave_days=sum(d.effective_status == CalendarDisplayStatus.LEAVE for d in weekdays),
+                    holiday_days=sum(
+                        d.effective_status == CalendarDisplayStatus.HOLIDAY for d in weekdays
+                    ),
                     wfh_days=sum(
                         1
                         for d in m_days
@@ -516,28 +518,33 @@ class AttendanceService:
     def set_day_override(
         self, day_date: date, status: DayStatus, note: str | None = None
     ) -> DayMutationResponse:
-        """Manually set a calendar day's status (office, leave, office_work, wfh)."""
-        now = self._now()
-        clean_note = note.strip() if note else None
+        """Manually set a calendar day's status (office, leave, holiday, office_work, wfh)."""
         day_record = self._repo.upsert_day_override(
             day_date=day_date,
             manual_status=status,
-            note=clean_note,
+            note=note.strip() if note else None,
         )
-        sessions = self._repo.get_sessions_in_range(day_date, day_date)
-        day_resp = self._build_day_response(day_date, day_record, sessions, now.date(), now)
-        quarter = quarter_for_month(day_date.month)
-        summary, _ = self._compute_quarter_summary(day_date.year, quarter, now)
-        return DayMutationResponse(day=day_resp, quarter_summary=summary)
+        return self._day_mutation_response(day_date, day_record)
 
     def clear_day_override(self, day_date: date) -> DayMutationResponse:
         """Clear a day's manual override and revert to automatic tracking."""
-        now = self._now()
         day_record = self._repo.upsert_day_override(
             day_date=day_date,
             manual_status=None,
             note=None,
         )
+        return self._day_mutation_response(day_date, day_record)
+
+    def delete_session(self, day_date: date, session_id: str) -> DayMutationResponse | None:
+        """Remove a single check-in without changing manual status or other sessions."""
+        if not self._repo.delete_session(day_date, session_id):
+            return None
+        return self._day_mutation_response(day_date, self._repo.get_day(day_date))
+
+    def _day_mutation_response(
+        self, day_date: date, day_record: DayRecord | None
+    ) -> DayMutationResponse:
+        now = self._now()
         sessions = self._repo.get_sessions_in_range(day_date, day_date)
         day_resp = self._build_day_response(day_date, day_record, sessions, now.date(), now)
         quarter = quarter_for_month(day_date.month)

@@ -1,216 +1,185 @@
 :root {
   color-scheme: light dark;
-  --page: #f6f8f6;
-  --surface: white;
-  --ink: #182e29;
-  --muted: #586d66;
-  --line: #dce4df;
-  --green: #10684f;
-  --hero: #def2e9;
-  --office: #168063;
-  --work: #7653bc;
-  --leave: #c97514;
-  --home: #437bd2;
-  --error: #ac3829;
-  font: 15px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  font-variant-numeric: tabular-nums;
+  --surface: #fff;
+  --ink: #292927;
+  --muted: #71716d;
+  --line: #e9e9e7;
+  --wash: #f7f7f5;
+  --office: #35966f;
+  --work: #9364bf;
+  --leave: #d58b29;
+  --holiday: #cf527b;
+  --home: #5284c2;
+  --error: #c33c36;
+  font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  letter-spacing: -.012em;
+  -webkit-font-smoothing: antialiased;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --page: #101917;
-    --surface: #192521;
-    --ink: #eef7f2;
-    --muted: #b1c4bc;
-    --line: #364740;
-    --green: #86dfbf;
-    --hero: #203f37;
-    --office: #56d7a7;
-    --work: #bc9afa;
-    --home: #84baff;
-    --leave: #ffc26c;
-    --error: #ffad98;
+    --surface: #191919;
+    --ink: #ededeb;
+    --muted: #aaa9a6;
+    --line: #343433;
+    --wash: #242424;
+    --office: #64be96;
+    --work: #b694db;
+    --leave: #ebb359;
+    --holiday: #f08ea8;
+    --home: #80ade5;
+    --error: #ff998d;
   }
-  .today::before { opacity: .78 }
 }
 * { box-sizing: border-box }
 body, h1, h2, p, dl, dd { margin: 0 }
-body { background: var(--page); color: var(--ink) }
-h1, h2 { font-size: 21px; letter-spacing: -.6px; line-height: 1.25 }
-button, input { font: inherit; color: inherit }
-button, summary, .status-option {
+body { background: var(--surface); color: var(--ink) }
+h1, h2 { line-height: 1.25; letter-spacing: -.032em }
+h1 { font-size: clamp(23px, 7.3vw, 36px); font-weight: 700 }
+h2 { font-size: clamp(17px, 4.8vw, 21px); font-weight: 650 }
+button, input, select { font: inherit; color: inherit; letter-spacing: inherit }
+button, select, summary, .status-option {
   cursor: pointer;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
-button {
+button, select {
   background: transparent;
   border: 0;
-  padding: 0 12px;
+  padding: 0 10px;
   min-height: 44px;
   min-width: 44px;
-  font-weight: 600;
-  border-radius: 11px;
+  font-weight: 500;
+  border-radius: 6px;
 }
-button svg {
-  vertical-align: middle;
-  width: 22px;
+svg { width: 21px; vertical-align: middle }
+svg:not([fill]) {
   fill: none;
   stroke: currentColor;
-  stroke-width: 1.8;
+  stroke-width: 1.7;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-button:disabled { opacity: .65; cursor: wait }
-button:active { transform: scale(.96) }
-:focus-visible { outline: 3px solid var(--green); outline-offset: 1px }
-.btn-primary {
-  background: #10684f;
-  color: white;
-  padding-inline: 22px;
-}
+button:disabled { opacity: .6; cursor: wait }
+button:active { opacity: .65 }
+:focus-visible { outline: 2px solid var(--home); outline-offset: -2px }
+.btn-primary { background: var(--ink); color: var(--surface); padding-inline: 16px }
+[hidden] { display: none !important }
 .app-shell {
-  width: min(100%, 1056px);
+  --gutter: clamp(14px, 5vw, 42px);
+  width: min(100%, 1060px);
   margin: auto;
-  padding: env(safe-area-inset-top) max(16px, env(safe-area-inset-left)) calc(24px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-right));
+  padding: calc(22px + env(safe-area-inset-top)) max(var(--gutter), env(safe-area-inset-right))
+    calc(24px + env(safe-area-inset-bottom)) max(var(--gutter), env(safe-area-inset-left));
   display: grid;
   grid-template-columns: minmax(0,1fr);
-  gap: 14px;
   align-items: start;
 }
 header, footer, .today, .banner { grid-column: 1 / -1 }
-header, .row, .month-nav, .breakdown-item, .dialog-header, .dialog-footer, .session-summary-head {
+header, .row, .month-nav, .breakdown-item, .dialog-header, .dialog-footer, .session-summary-head, .today {
   display: flex;
   align-items: center;
   justify-content: space-between;
 }
-header { padding-top: 9px; gap: 10px }
-.brand { width: 28px; color: var(--green) }
-#openSettingsBtn { margin: 0 -10px 0 auto; color: var(--muted) }
-.today {
-  background: var(--hero);
-  border-radius: 20px;
-  padding: 19px;
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
+#openSettingsBtn { margin-right: -10px; color: var(--muted) }
+#openSettingsBtn svg { width: 24px }
+.today { margin: 15px 0 12px; padding-bottom: 21px; border-bottom: 1px solid var(--line); gap: 8px }
+#liveStatusPill, #quickToggleBtn, .legend-item, dt, .day-cell-bottom {
+  display: flex;
+  align-items: center;
+  gap: 7px;
 }
-.today::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  background: url(office.svg) right bottom / min(88%, 370px) auto no-repeat;
-}
-#timezoneSubtitle { color: var(--green); font-size: 14px; font-weight: 600 }
-#liveStatusPill {
-  margin: 4px 0 16px;
-  font-size: clamp(19px, 5.8vw, 26px);
-  line-height: 1.25;
-  letter-spacing: -.65px;
-  font-weight: 650;
-  max-width: 60%;
-}
-#liveTimer { display: block; font-weight: 500; color: var(--green) }
-[hidden] { display: none !important }
-#quickToggleBtn { display: flex; align-items: center; gap: 9px; min-height: 46px }
+#liveStatusPill { color: var(--muted); font-size: 15px; flex-wrap: wrap; row-gap: 0 }
+#liveStatusPill[data-state=active] { color: var(--ink) }
+#liveStatusPill[data-state=active] svg { color: var(--office) }
+#liveTimer { font-variant-numeric: tabular-nums }
+#quickToggleBtn { font-size: 15px; flex-shrink: 0 }
+#quickToggleBtn svg { width: 18px }
 [data-state=active] + button svg { transform: rotate(180deg) }
-.calendar, .summary {
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 19px;
-  padding: 12px;
-}
-.month-nav { margin: 0 -10px 9px 4px }
-#monthTitle { font-size: clamp(16px, 4.65vw, 21px) }
-#todayBtn {
-  color: var(--green);
-  margin-left: auto;
-  padding: 0 7px;
-  font-size: 14px;
-}
+
+.month-nav { margin: 0 -12px 8px 0 }
+.month-nav button { color: var(--muted) }
+#todayBtn { margin-left: auto; padding-inline: 6px; font-size: 14px }
 .calendar-weekdays, .calendar-grid {
   display: grid;
   grid-template-columns: repeat(7,minmax(0,1fr));
   text-align: center;
-  gap: 4px;
 }
-.calendar-weekdays { font-size: 12px; color: var(--muted); margin-bottom: 8px }
+.calendar-weekdays { font-size: 13px; color: var(--muted); padding-bottom: 8px }
 .swatch-office, [data-status=office] { --tone: var(--office) }
 .swatch-office-work, [data-status=office_work] { --tone: var(--work) }
+.swatch-holiday, [data-status=holiday] { --tone: var(--holiday) }
 .swatch-wfh, [data-status=wfh] { --tone: var(--home) }
 .swatch-leave, [data-status=leave] { --tone: var(--leave) }
+.calendar-grid {
+  background: var(--line);
+  gap: 1px;
+  border-block: 1px solid var(--line);
+}
+.day-cell, .day-spacer { background: var(--surface) }
 .day-cell {
   position: relative;
   min-width: 0;
   padding: 0;
-  min-height: clamp(44px, 11vw, 62px);
-  background: color-mix(in srgb, var(--tone) 12%, var(--surface));
+  min-height: clamp(48px, 13.8vw, 68px);
   display: grid;
   place-content: center;
-  gap: 4px;
-  line-height: 1.2;
-  font-weight: 550;
+  gap: 3px;
+  line-height: 1;
+  border-radius: 0;
+  font-weight: 400;
+  font-size: 15px;
 }
-[data-status=weekend] { color: var(--muted); background: var(--page) }
-.day-cell.is-today { box-shadow: inset 0 0 0 2px var(--green); font-weight: 750 }
+.day-cell:nth-child(7n), .day-cell:nth-child(7n-1) { background: var(--wash); color: var(--muted) }
+.day-num { display: inline-grid; place-items: center; width: 26px; height: 26px }
+.is-today .day-num { border-radius: 50%; color: white; background: #d7463d; font-weight: 600 }
 .override-dot {
   position: absolute;
-  right: 5px;
-  top: 5px;
-  width: 4px;
-  height: 4px;
-  background: var(--tone);
-  transform: rotate(45deg);
+  right: 4px;
+  top: 4px;
+  border-top: 4px solid var(--muted);
+  border-left: 4px solid transparent;
 }
-.day-cell-bottom, .legend-item, dt { display: flex; gap: 6px; align-items: center }
-.day-cell-bottom { justify-content: center }
+.day-cell-bottom { justify-content: center; height: 8px }
 .day-cell-bottom::before, .swatch {
   content: "";
-  width: 6px;
-  height: 6px;
+  width: 7px;
+  height: 7px;
   background: var(--tone);
   border-radius: 50%;
 }
 .day-hours { display: none }
 .legend {
-  border-top: 1px solid var(--line);
-  margin-top: 14px;
-  padding: 13px 0 3px;
   display: flex;
-  justify-content: space-evenly;
+  justify-content: space-between;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 6px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
+  margin: 14px 0 25px;
 }
-.swatch { width: 9px; height: 9px }
-.summary { padding: 18px 18px 0 }
-#targetChip, #totalHoursLabel, .metric span, footer, small, .card-eyebrow, .session-list {
+.summary > .row { border-bottom: 1px solid var(--line); padding-bottom: 5px }
+.quarter-picker { position: relative; color: var(--muted) }
+.quarter-picker svg { position: absolute; right: 0; top: 13px; width: 18px; pointer-events: none }
+select { appearance: none; padding-right: 23px; font-size: 15px }
+.metric { margin-top: 16px; font-size: 15px }
+.metric strong { font-weight: 500 }
+.metric b { font-weight: 600; font-variant-numeric: tabular-nums }
+#totalHoursLabel, .metric span, footer, small, .card-eyebrow, .session-list {
   color: var(--muted);
   font-size: 13px;
   font-weight: 400;
 }
-.quarter-tabs {
-  display: flex;
-  margin: 16px 0;
-  background: var(--page);
-  padding: 3px;
-  border-radius: 12px;
-}
-.tab-btn { flex: 1; color: var(--muted); font-size: 14px }
-.tab-btn.is-active { color: var(--green); background: var(--surface); box-shadow: 0 1px 4px #17393026 }
-.metric { margin: 14px 0; font-size: 14px }
-.metric b { font-size: 20px; letter-spacing: -.4px }
-.progress-track { height: 8px; border-radius: 9px; background: var(--line); margin: 8px 0 5px; position: relative }
-.progress-track div { height: 100%; width: 0; background: var(--office); border-radius: inherit }
-.progress-track i { position: absolute; top: -3px; height: 14px; width: 2px; background: var(--ink) }
-#targetGuidance { color: var(--green); font-weight: 550; margin: 18px 0; font-size: 14px }
+.progress-track { height: 5px; border-radius: 3px; background: var(--line); margin: 9px 0 4px; position: relative }
+.progress-track div { height: 100%; width: 0; background: var(--ink); border-radius: inherit }
+.progress-track i { position: absolute; top: -2px; height: 9px; width: 2px; background: var(--muted) }
+.guidance { margin: 20px 0; padding-left: 12px; border-left: 3px solid var(--line); font-size: 14px }
+#targetChip { display: block; font-weight: 600 }
+#targetGuidance { color: var(--muted) }
 details { border-top: 1px solid var(--line) }
-summary { padding: 16px 0; font-weight: 600; font-size: 14px }
+summary { padding: 15px 0; font-weight: 500; font-size: 15px }
 #totalHoursLabel { float: right }
 .breakdown-item { margin-bottom: 12px; font-size: 14px }
-footer { text-align: center }
-
+footer { margin-top: 24px; text-align: center }
 .banner, #dayError { color: var(--error); overflow-wrap: anywhere }
 .banner { display: flex; align-items: center; gap: 8px; justify-content: space-between }
 .banner span, small { display: block }
@@ -218,7 +187,7 @@ footer { text-align: center }
 body:has(dialog[open]) { overflow: hidden }
 dialog {
   border: 0;
-  border-radius: 22px 22px 0 0;
+  border-radius: 14px 14px 0 0;
   background: var(--surface);
   color: var(--ink);
   width: min(100%, 480px);
@@ -229,7 +198,7 @@ dialog {
   padding: 0;
   overscroll-behavior: contain;
 }
-dialog::backdrop { background: #081e1b70 }
+dialog::backdrop { background: #0005 }
 .dialog-panel { padding: 18px 18px 0 }
 .dialog-header h2 { font-size: 19px }
 .dialog-body { margin: 16px 0; display: grid; gap: 16px; grid-template-columns: minmax(0,1fr) }
@@ -242,69 +211,68 @@ dialog::backdrop { background: #081e1b70 }
   flex-wrap: wrap;
 }
 .dialog-footer-right { margin-left: auto }
-.dialog-footer button { padding-inline: 10px; font-size: 14px }
+.dialog-footer button { padding-inline: 7px; font-size: 14px }
 .dialog-footer .btn-primary { padding-inline: 20px }
-.btn-ghost { color: var(--green) }
-.session-summary-box { padding: 12px; background: var(--page); border-radius: 12px }
+.btn-ghost { color: var(--ink) }
+.session-summary-box { padding: 12px; background: var(--wash); border-radius: 12px }
 .session-list { padding: 0; list-style: none; margin-bottom: 0 }
+.session-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-top: 1px solid var(--line);
+}
+.session-list button, #resetDayOverrideBtn { color: var(--error); flex-shrink: 0 }
 .session-list:empty, p:empty { display: none }
 fieldset { padding: 0; margin: 0; border: 0; min-width: 0 }
 legend, .field-label { font-weight: 600; font-size: 14px }
 .status-option {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 7px;
   margin-top: 6px;
   padding: 9px;
-  border-radius: 10px;
+  border-radius: 7px;
   border: 1px solid var(--line);
 }
-.status-option:has(:checked) { border-color: var(--green); background: var(--hero) }
-input[type=radio] { accent-color: var(--green); width: 18px; height: 18px; flex-shrink: 0 }
+.status-option:has(:checked) { border-color: var(--ink); background: var(--wash) }
+input[type=radio] { accent-color: var(--ink); width: 18px; height: 18px; flex-shrink: 0 }
 .field-label input {
   display: block;
   width: 100%;
   padding: 12px;
-  border-radius: 10px;
+  border-radius: 7px;
   border: 1px solid var(--line);
   background: var(--surface);
   margin-top: 6px;
   font-size: 16px;
   font-weight: 400;
 }
+@media (max-width: 415px) {
+  .legend, .legend-item { gap: 4px; font-size: 12px }
+}
 @media (max-width: 365px) {
-  .app-shell { padding-inline: 10px }
-  .calendar { padding-inline: 7px }
-  .legend, .legend-item { gap: 4px }
-  .today { padding: 15px }
-  .today::before { background-size: 83% auto }
-  #quickToggleBtn { padding-inline: 14px }
+  .legend { justify-content: center; gap: 6px 14px }
+  #quickToggleBtn { padding-inline: 11px }
+  #liveStatusPill { font-size: 14px }
   .dialog-panel { padding-inline: 10px }
   .dialog-footer button { padding-inline: 7px }
 }
 @media (min-width: 600px) {
-  dialog { margin: auto; border-radius: 22px }
-  .calendar, .summary { padding: 22px }
-  .summary { padding-bottom: 0 }
-  .calendar-grid { gap: 7px }
-  .legend { font-size: 14px }
+  dialog { margin: auto; border-radius: 12px }
   .day-hours { display: inline; font-size: 11px }
-  .today { padding: 24px 28px }
-  .today::before { background-size: min(72%, 398px) auto }
-  #liveTimer { display: inline; margin-left: 10px }
-  #liveStatusPill { max-width: 50% }
+  .day-cell-bottom { height: 14px }
+  .legend { justify-content: flex-start; gap: 24px }
 }
 @media (min-width: 900px) {
-  .app-shell { grid-template-columns: 1.8fr 1fr; gap: 22px; padding-top: 15px }
-  .today { padding: 32px }
-  .today::before { background-size: 458px auto }
-  #liveStatusPill { font-size: 32px }
-  .calendar { padding: 24px }
-  .month-nav { margin-bottom: 18px }
-  .day-cell { min-height: 66px; font-size: 17px }
-  .legend { margin-top: 20px; padding-top: 18px }
+  .app-shell { grid-template-columns: 1.8fr 1fr; column-gap: 54px; padding-top: 68px }
+  .today { margin-block: 22px; padding-bottom: 26px }
+  .month-nav { margin-bottom: 26px }
+  .day-cell { min-height: 72px; font-size: 16px }
+  .legend { margin-top: 18px }
 }
 @media (hover: hover) {
-  button:hover, summary:hover { color: var(--green); background-color: var(--hero) }
-  .btn-primary:hover { color: white; background-color: #0a503c }
+  button:not(.btn-primary):hover, summary:hover, select:hover { background-color: var(--wash); color: var(--ink) }
+  .btn-primary:hover { opacity: .85 }
 }

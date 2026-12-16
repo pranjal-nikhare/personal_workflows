@@ -19,6 +19,7 @@ const STATUS_LABELS = {
   office: 'Office',
   office_work: 'Office Work',
   leave: 'Leave',
+  holiday: 'Holiday',
   wfh: 'WFH',
   weekend: 'Weekend',
   upcoming: 'Upcoming',
@@ -48,7 +49,7 @@ const els = {
   bannerSettingsBtn: document.getElementById('bannerSettingsBtn'),
   connectionBanner: document.getElementById('connectionBanner'),
   connectionBannerMsg: document.getElementById('connectionBannerMsg'),
-  qtdQuarterLabel: document.getElementById('qtdQuarterLabel'),
+  quarterSelect: document.getElementById('quarterSelect'),
   qtdPercent: document.getElementById('qtdPercent'),
   qtdRatio: document.getElementById('qtdRatio'),
   qtdProgressFill: document.getElementById('qtdProgressFill'),
@@ -62,6 +63,7 @@ const els = {
   totalHoursLabel: document.getElementById('totalHoursLabel'),
   countOffice: document.getElementById('countOffice'),
   countOfficeWork: document.getElementById('countOfficeWork'),
+  countHoliday: document.getElementById('countHoliday'),
   countLeave: document.getElementById('countLeave'),
   countWfh: document.getElementById('countWfh'),
   monthTitle: document.getElementById('monthTitle'),
@@ -69,7 +71,6 @@ const els = {
   nextMonthBtn: document.getElementById('nextMonthBtn'),
   todayBtn: document.getElementById('todayBtn'),
   calendarGrid: document.getElementById('calendarGrid'),
-  quarterTabs: Array.from(document.querySelectorAll('.tab-btn[data-quarter]')),
   dayDialog: document.getElementById('dayDialog'),
   dayDialogForm: document.getElementById('dayDialogForm'),
   dayDialogTitle: document.getElementById('dayDialogTitle'),
@@ -141,7 +142,9 @@ function formatHoursMinutes(totalMinutes) {
 
 function formatTimeShort(isoTimestamp) {
   const dt = new Date(isoTimestamp);
-  return dt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  return dt.toLocaleTimeString([], {
+    hour: '2-digit', minute: '2-digit', timeZone: state.statusData?.timezone,
+  });
 }
 
 async function apiFetch(path, options = {}) {
@@ -181,7 +184,11 @@ function stopLiveTimer() {
 
 function renderLiveStatus(statusData) {
   state.statusData = statusData;
-  els.timezoneSubtitle.textContent = formatPlainDateLabel(statusData.today);
+  const { year, month, day } = parseIsoDateParts(statusData.today);
+  const weekday = new Date(Date.UTC(year, month - 1, day)).toLocaleDateString('en-GB', {
+    weekday: 'long', timeZone: 'UTC',
+  });
+  els.timezoneSubtitle.textContent = `${weekday}, ${day} ${MONTH_NAMES[month - 1].slice(0, 3)}`;
   document.getElementById('timezone').textContent = statusData.timezone;
   els.quickToggleBtn.disabled = false;
 
@@ -213,7 +220,11 @@ function renderLiveStatus(statusData) {
 
 function renderQuarterSummary(summary) {
   const targetPct = Math.min(100, Math.max(0, summary.target_percentage));
-  els.qtdQuarterLabel.textContent = `Q${summary.quarter} ${summary.year}`;
+  for (const option of els.quarterSelect.options) {
+    option.textContent = `Q${option.value} ${summary.year}`;
+  }
+  els.quarterSelect.value = String(summary.quarter);
+  els.quarterSelect.disabled = false;
   els.targetChip.textContent = `Target ${targetPct}%`;
 
   els.qtdPercent.textContent = `${summary.qtd_percentage.toFixed(1)}%`;
@@ -243,6 +254,7 @@ function renderQuarterSummary(summary) {
   els.totalHoursLabel.textContent = `${formatHoursMinutes(summary.total_office_minutes)} in office`;
   els.countOffice.textContent = String(summary.office_days_full);
   els.countOfficeWork.textContent = String(summary.office_work_days_full);
+  els.countHoliday.textContent = String(summary.holiday_days_full ?? 0);
   els.countLeave.textContent = String(summary.leave_days_full);
   els.countWfh.textContent = String(summary.wfh_days_qtd);
 }
@@ -254,25 +266,20 @@ function renderCalendar(calendarData) {
   state.quarter = calendarData.quarter;
 
   els.monthTitle.textContent = `${MONTH_NAMES[calendarData.month - 1]} ${calendarData.year}`;
-  for (const tab of els.quarterTabs) {
-    const q = Number(tab.dataset.quarter);
-    const active = q === calendarData.quarter;
-    tab.classList.toggle('is-active', active);
-    tab.setAttribute('aria-pressed', active ? 'true' : 'false');
-  }
-
   renderQuarterSummary(calendarData.quarter_summary);
 
   els.calendarGrid.replaceChildren();
   if (!calendarData.days.length) return;
 
-  const leadingEmpty = calendarData.days[0].day_of_week;
-  for (let i = 0; i < leadingEmpty; i += 1) {
+  function addSpacer() {
     const spacer = document.createElement('div');
     spacer.className = 'day-spacer';
     spacer.setAttribute('aria-hidden', 'true');
     els.calendarGrid.appendChild(spacer);
   }
+
+  const leadingEmpty = calendarData.days[0].day_of_week;
+  for (let i = 0; i < leadingEmpty; i += 1) addSpacer();
 
   for (const day of calendarData.days) {
     const { day: dayNum } = parseIsoDateParts(day.date);
@@ -320,6 +327,7 @@ function renderCalendar(calendarData) {
     btn.addEventListener('click', () => openDayDialog(day));
     els.calendarGrid.appendChild(btn);
   }
+  while (els.calendarGrid.childElementCount % 7) addSpacer();
 }
 
 function openDayDialog(day) {
@@ -330,6 +338,12 @@ function openDayDialog(day) {
     ? 'Manually set'
     : 'Automatic status';
   els.dayTrackedTotal.textContent = formatHoursMinutes(day.total_office_minutes);
+
+  const hint = document.getElementById('automaticDayHint');
+  hint.hidden = day.is_overridden || day.sessions.length > 0;
+  hint.textContent = day.effective_status === 'wfh'
+    ? 'WFH is the default for weekdays without a check-in. There’s no saved entry to delete.'
+    : 'No saved entry to delete.';
 
   els.daySessionList.replaceChildren();
   for (const session of day.sessions) {
@@ -346,12 +360,24 @@ function openDayDialog(day) {
       durMin !== null
         ? `${inText} – ${outText} (${formatHoursMinutes(durMin)})${session.auto_closed ? ' [auto-closed]' : ''}`
         : `${inText} – ${outText}`;
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.textContent = 'Delete';
+    remove.setAttribute('aria-label', `Delete session from ${inText} to ${outText}`);
+    remove.addEventListener('click', () => {
+      const impact = session.check_out_at
+        ? 'This removes the recorded time for this session.'
+        : 'This stops the timer and discards the recorded time.';
+      deleteEntry(day, `sessions/${encodeURIComponent(session.id)}`,
+        `Delete the ${inText} – ${outText} session on ${formatPlainDateLabel(day.date)}?\n\n${impact}`);
+    });
+    li.appendChild(remove);
     els.daySessionList.appendChild(li);
   }
 
   const defaultChoice =
     day.manual_status ||
-    (['office', 'office_work', 'leave', 'wfh'].includes(day.effective_status)
+    (['office', 'office_work', 'leave', 'holiday', 'wfh'].includes(day.effective_status)
       ? day.effective_status
       : 'office');
 
@@ -472,14 +498,11 @@ els.todayBtn.addEventListener('click', async () => {
   await refreshAll();
 });
 
-for (const tab of els.quarterTabs) {
-  tab.addEventListener('click', () => {
-    const quarter = Number(tab.dataset.quarter);
-    const targetYear = state.year || new Date().getFullYear();
-    const startMonth = (quarter - 1) * 3 + 1;
-    loadCalendarMonth(targetYear, startMonth);
-  });
-}
+els.quarterSelect.addEventListener('change', () => {
+  const quarter = Number(els.quarterSelect.value);
+  els.quarterSelect.value = String(state.quarter);
+  loadCalendarMonth(state.year, (quarter - 1) * 3 + 1);
+});
 
 els.dayDialogForm.addEventListener('submit', async (event) => {
   event.preventDefault();
@@ -504,18 +527,25 @@ els.dayDialogForm.addEventListener('submit', async (event) => {
   }
 });
 
-els.resetDayOverrideBtn.addEventListener('click', async () => {
-  if (!state.selectedDay) return;
+async function deleteEntry(day, path, message) {
+  if (!window.confirm(message)) return;
+  els.dayDialogForm.inert = true;
   try {
-    await apiFetch(
-      `/api/v1/attendance/days/${state.selectedDay.date}/override`,
-      { method: 'DELETE' }
-    );
+    await apiFetch(`/api/v1/attendance/days/${day.date}/${path}`, { method: 'DELETE' });
     els.dayDialog.close();
     await refreshAll();
   } catch (err) {
     showRequestError(err);
+  } finally {
+    els.dayDialogForm.inert = false;
   }
+}
+
+els.resetDayOverrideBtn.addEventListener('click', () => {
+  const day = state.selectedDay;
+  if (!day?.is_overridden) return;
+  deleteEntry(day, 'override',
+    `Delete the ${STATUS_LABELS[day.manual_status]} status and note for ${formatPlainDateLabel(day.date)}?\n\nAutomatic tracking will resume. Recorded sessions will stay.`);
 });
 
 els.closeDayDialogBtn.addEventListener('click', () => els.dayDialog.close());

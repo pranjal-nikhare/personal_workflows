@@ -142,7 +142,7 @@ def set_day_override(
     payload: DayOverrideInput,
     service: AttendanceService = Depends(get_attendance_service),
 ) -> DayMutationResponse:
-    """Manually mark a day as office, leave, office_work, or wfh."""
+    """Manually mark a day as office, leave, holiday, office_work, or wfh."""
     return service.set_day_override(
         day_date=day_date,
         status=payload.status,
@@ -157,3 +157,16 @@ def clear_day_override(
 ) -> DayMutationResponse:
     """Remove a manual override and revert the day to automatic tracking."""
     return service.clear_day_override(day_date=day_date)
+
+
+@router.delete("/days/{day_date}/sessions/{session_id}", response_model=DayMutationResponse)
+def delete_session(
+    day_date: date,
+    session_id: str,
+    service: AttendanceService = Depends(get_attendance_service),
+) -> DayMutationResponse:
+    """Delete a single active or completed office session."""
+    result = service.delete_session(day_date, session_id)
+    if result is None:
+        raise HTTPException(status_code=404, detail="Session not found on this date.")
+    return result

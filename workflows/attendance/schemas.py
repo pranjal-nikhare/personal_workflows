@@ -107,11 +107,13 @@ class QuarterSummaryResponse(BaseModel):
     target_percentage: float
     total_weekdays_qtd: int
     leave_days_qtd: int
+    holiday_days_qtd: int
     working_days_qtd: int
     wfo_days_qtd: int
     qtd_percentage: float
     total_weekdays_full: int
     leave_days_full: int
+    holiday_days_full: int
     working_days_full: int
     wfo_days_full: int
     full_quarter_percentage: float
@@ -157,6 +159,7 @@ class QuarterMonthBreakdown(BaseModel):
     office_days: int
     office_work_days: int
     leave_days: int
+    holiday_days: int
     wfh_days: int
     total_office_minutes: int
 
