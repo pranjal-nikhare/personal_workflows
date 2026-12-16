@@ -17,8 +17,7 @@ REPO = "pranjal-nikhare/personal_workflows"
 URL = f"https://api.github.com/repos/{REPO}/actions/workflows/redmi.yml/runs"
 SERVICE = os.environ["PREFIX"] + "/var/service/mi-api"
 CURRENT = Path("current")
-RELEASES = Path("releases")
-RELEASES.mkdir(exist_ok=True)
+SLOTS = (Path("app-a"), Path("app-b"))
 
 
 def output(*args):
@@ -72,29 +71,9 @@ def switch(target):
         raise RuntimeError("API readiness check failed")
 
 
-def deploy():
-    sha = tip()
-    if not re.fullmatch("[a-f0-9]{40}", sha):
-        raise ValueError("Invalid Git revision")
-    dest = RELEASES / sha
-    if CURRENT.resolve() == dest.resolve():
-        return
-    query = f"?event=push&branch=main&head_sha={sha}&per_page=1"
-    with urllib.request.urlopen(URL + query, timeout=25) as response:
-        runs = json.load(response)["workflow_runs"]
-    if not runs or runs[0]["conclusion"] != "success" or runs[0]["head_sha"] != sha:
-        print("Waiting for successful main CI", sha, flush=True)
-        return
-    marker = RELEASES / "rejected"
-    if marker.exists() and marker.read_text() == str(runs[0]["run_started_at"]):
-        return
-    git("fetch", "--depth=1", "origin", "main")
-    if git("rev-parse", "FETCH_HEAD") != sha:
-        return
-    stage = RELEASES / (sha + ".stage")
-    if stage.exists():
-        shutil.rmtree(stage)
+def stage_build(stage, sha):
     stage.mkdir()
+    (stage / ".revision").write_text(sha + "\n")
     with sp.Popen(["git", "-C", "source", "archive", sha, "backend", "workflows",
                    "deploy/redmi/serve.py", "pyproject.toml"], stdout=sp.PIPE) as proc:
         sp.run(["tar", "-xf", "-", "-C", stage], stdin=proc.stdout, check=True)
@@ -106,24 +85,59 @@ def deploy():
             "/opt/python/usr/bin/python3", "-m", "unittest", "discover",
             "-s", "workflows/attendance/tests"], env=dict(os.environ, MI_RELEASE=str(stage.resolve())),
            check=True, timeout=120)
-    if tip() != sha:
+
+
+def discard(slot):
+    if slot not in SLOTS or not slot.exists():
         return
-    if dest.exists():
-        shutil.rmtree(dest)
-    stage.rename(dest)
-    old = CURRENT.readlink() if CURRENT.is_symlink() else Path(".")
-    Path("previous-release").write_text(str(old))
+    if slot.is_symlink() or not CURRENT.is_dir() or CURRENT.samefile(slot):
+        raise RuntimeError("Refusing to remove active or ambiguous application path")
+    if not re.fullmatch("[a-f0-9]{40}", (slot / ".revision").read_text().strip()):
+        raise RuntimeError("Unrecognized application directory")
+    shutil.rmtree(slot)
+
+
+def deploy():
+    old = CURRENT.readlink()
+    stage = SLOTS[1] if old == SLOTS[0] else SLOTS[0]
+    if stage.exists():
+        # A crash may have interrupted activation. Keep both until health is known.
+        if not healthy():
+            raise RuntimeError("Cannot clean up while API is unhealthy")
+        discard(stage)
+    sha = tip()
+    if not re.fullmatch("[a-f0-9]{40}", sha):
+        raise ValueError("Invalid Git revision")
+    if old in SLOTS and (old / ".revision").read_text().strip() == sha:
+        return
+    query = f"?event=push&branch=main&head_sha={sha}&per_page=1"
+    with urllib.request.urlopen(URL + query, timeout=25) as response:
+        runs = json.load(response)["workflow_runs"]
+    if not runs or runs[0]["conclusion"] != "success" or runs[0]["head_sha"] != sha:
+        print("Waiting for successful main CI", sha, flush=True)
+        return
+    marker = Path("rejected-run")
+    if marker.exists() and marker.read_text() == str(runs[0]["run_started_at"]):
+        return
+    git("fetch", "--depth=1", "origin", "main")
+    if git("rev-parse", "FETCH_HEAD") != sha:
+        return
     try:
-        switch(dest)
-    except Exception:
-        marker.write_text(str(runs[0]["run_started_at"]))
-        print("Rolling back", sha, flush=True)
-        switch(old)
-        raise
+        stage_build(stage, sha)
+        if tip() != sha:
+            return
+        try:
+            switch(stage)
+        except Exception:
+            print("Rolling back", sha, flush=True)
+            switch(old)
+            marker.write_text(str(runs[0]["run_started_at"]))
+            raise
+    finally:
+        if CURRENT.readlink() == old:
+            discard(stage)
+    discard(old)
     print("Deployed", sha, flush=True)
-    for item in RELEASES.iterdir():
-        if re.fullmatch("[a-f0-9]{40}", item.name) and item not in (dest, old):
-            shutil.rmtree(item)
 
 
 if __name__ == "__main__":

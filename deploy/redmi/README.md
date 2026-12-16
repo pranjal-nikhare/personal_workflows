@@ -23,14 +23,19 @@ The installed linux wrapper mounts the selected release at /app. The installed
 mi-api/run is api.run. Each release includes backend, workflows, pyproject.toml
 and serve.py. Tests run on the installed ARM runtime before switching current.
 The service briefly restarts, then checks authenticated status and PostgreSQL.
-Failure switches back to the prior directory. Rerun CI to retry a rejected build.
-A failed preflight leaves the running release untouched.
+Only the active application is retained. The current symlink points to app-a
+or app-b. The other directory exists temporarily for deployment and rollback.
+After a successful health check the old copy is deleted. If the check fails,
+the service switches back and removes the failed build. Rerun CI to retry a
+rejected build. To revert later, revert the commit on main and let CI deploy it.
+Database backups are independent of application cleanup.
 
 Inspect with these commands on Redmi:
 
     cd ~/server/mi
     sv status "$PREFIX/var/service/mi-release" "$PREFIX/var/service/mi-api"
     readlink current
+    cat current/.revision
     tail release.log
 
 Install dependencies on the device before merging changes that require new
