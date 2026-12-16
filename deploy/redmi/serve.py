@@ -1,5 +1,6 @@
 import sys, os, hmac, re
 from pathlib import Path
+from time import perf_counter
 sys.path.insert(0,"/opt/mi")
 key=Path("/run/api-key").read_text().strip()
 if not re.fullmatch("[a-f0-9]{64}",key): raise RuntimeError("Missing API key")
@@ -10,6 +11,7 @@ from fastapi.staticfiles import StaticFiles
 import uvicorn
 @app.middleware("http")
 async def protect(request, call_next):
+    started = perf_counter()
     public = "attendance.bhoomijalasandharan.com"
     path = request.url.path
     if request.url.hostname == public:
@@ -21,14 +23,21 @@ async def protect(request, call_next):
             return RedirectResponse("/attendance/")
         if not path.startswith(("/attendance/", "/api/v1/attendance/")):
             return Response(status_code=404)
-    if request.url.path.startswith("/api/") and not hmac.compare_digest(request.headers.get("X-API-Key","").encode(),key.encode()):
-        return JSONResponse({"detail":"Missing or invalid X-API-Key"},status_code=401)
-    response = await call_next(request)
-    response.headers["Cache-Control"] = "no-store"
+    if path.startswith("/api/") and not hmac.compare_digest(
+        request.headers.get("X-API-Key", "").encode(), key.encode()
+    ):
+        response = JSONResponse({"detail": "Missing or invalid X-API-Key"}, status_code=401)
+    else:
+        response = await call_next(request)
+    response.headers["Server-Timing"] = f"app;dur={(perf_counter() - started) * 1000:.1f}"
+    asset = path in {"/attendance/styles.css", "/attendance/app.js", "/attendance/config.js"}
+    response.headers["Cache-Control"] = (
+        "private, max-age=300" if asset and response.status_code == 200 else "no-store"
+    )
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["X-Content-Type-Options"] = "nosniff"
     if request.url.hostname == public:
         response.headers["Strict-Transport-Security"] = "max-age=86400"
     return response
 app.mount("/attendance",StaticFiles(directory="workflows/attendance/frontend",html=True))
-uvicorn.run(app,host="127.0.0.1",port=8000,access_log=False,proxy_headers=False)
+uvicorn.run(app,host="127.0.0.1",port=8000,access_log=False,proxy_headers=False,timeout_keep_alive=30)

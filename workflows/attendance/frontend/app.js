@@ -419,18 +419,15 @@ async function refreshAll() {
   const request = ++state.statusRequest;
   const calendarRequest = ++state.calendarRequest;
   try {
-    const statusData = await apiFetch('/api/v1/attendance/status');
+    const query = state.year === null || state.month === null
+      ? ''
+      : `?year=${state.year}&month=${state.month}`;
+    const { status, calendar } = await apiFetch(`/api/v1/attendance/dashboard${query}`);
     if (request !== state.statusRequest) return;
-    renderLiveStatus(statusData);
+    renderLiveStatus(status);
     if (calendarRequest !== state.calendarRequest) return;
-
-    if (state.year === null || state.month === null) {
-      const todayParts = parseIsoDateParts(statusData.today);
-      state.year = todayParts.year;
-      state.month = todayParts.month;
-    }
-
-    await loadCalendarMonth(state.year, state.month);
+    renderCalendar(calendar);
+    els.connectionBanner.hidden = true;
   } catch (err) {
     if (request !== state.statusRequest) return;
     stopLiveTimer();

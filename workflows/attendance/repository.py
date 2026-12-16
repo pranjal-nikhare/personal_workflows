@@ -52,7 +52,7 @@ class AttendanceRepository(ABC):
 
     @abstractmethod
     def create_session(self, day_date: date, check_in_at: datetime) -> SessionRecord:
-        """Create a new open office session."""
+        """Create a new open office session and its day if missing."""
 
     @abstractmethod
     def close_session(
@@ -201,6 +201,7 @@ class JsonFileAttendanceRepository(AttendanceRepository):
             return open_sessions[0]
 
     def create_session(self, day_date: date, check_in_at: datetime) -> SessionRecord:
+        self.ensure_day(day_date)
         with self._lock:
             data = self._read_data()
             record = SessionRecord(
@@ -332,7 +333,6 @@ class PostgresAttendanceRepository(AttendanceRepository):
             row.note = note
             row.updated_at = now
         self._db.commit()
-        self._db.refresh(row)
         return self._to_day_record(row)
 
     def get_days_in_range(self, start: date, end: date) -> dict[date, DayRecord]:
@@ -374,7 +374,6 @@ class PostgresAttendanceRepository(AttendanceRepository):
         )
         self._db.add(model)
         self._db.commit()
-        self._db.refresh(model)
         return self._to_session_record(model)
 
     def close_session(
@@ -391,7 +390,6 @@ class PostgresAttendanceRepository(AttendanceRepository):
         model.duration_seconds = duration_seconds
         model.auto_closed = auto_closed
         self._db.commit()
-        self._db.refresh(model)
         return self._to_session_record(model)
 
     def delete_session(self, day_date: date, session_id: str) -> bool:

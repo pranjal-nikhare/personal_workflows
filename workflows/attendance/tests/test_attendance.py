@@ -346,6 +346,38 @@ class AttendanceWorkflowTests(unittest.TestCase):
         self.assertEqual(cleared["quarter_summary"]["wfo_days_qtd"], 2)
         self.assertEqual(cleared["quarter_summary"]["qtd_percentage"], 33.3)
 
+    def test_dashboard_matches_status_and_selected_calendar(self) -> None:
+        app = self._make_app(api_key="dashboard-test")
+        base = "/api/v1/attendance"
+        headers = {"X-API-Key": "dashboard-test"}
+        self.assertEqual(asgi_request(app, "GET", base + "/dashboard")[0], 401)
+        asgi_request(app, "POST", base + "/check-in", headers=headers)
+        self.clock.advance(minutes=21)
+        for query in ("", "?year=2025&month=12"):
+            code, data = asgi_request(app, "GET", base + "/dashboard" + query, headers=headers)
+            self.assertEqual(code, 200)
+            self.assertEqual(data["status"]["today_total_seconds"], 1260)
+            for field, suffix in (("status", ""), ("calendar", query)):
+                _, expected = asgi_request(app, "GET", f"{base}/{field}{suffix}", headers=headers)
+                self.assertEqual(data[field], expected)
+        self.assertEqual(data["calendar"]["month"], 12)
+        self.assertEqual(data["calendar"]["year"], 2025)
+
+    def test_checkout_across_midnight_uses_previous_day(self) -> None:
+        app = self._make_app()
+        base = "/api/v1/attendance"
+        self.clock.current = self.clock.current.replace(hour=23, minute=50)
+        asgi_request(app, "POST", base + "/check-in")
+        self.clock.advance(minutes=30)
+        code, result = asgi_request(app, "POST", base + "/check-out")
+        self.assertEqual(code, 200)
+        self.assertEqual(result["date"], "2026-10-09")
+        self.assertEqual(result["today_minutes"], 30)
+        _, data = asgi_request(app, "GET", base + "/dashboard")
+        self.assertIsNone(data["status"]["active_session"])
+        self.assertEqual(data["status"]["today_sessions"], [])
+        self.assertEqual(data["calendar"]["days"][8]["total_office_minutes"], 30)
+
     def test_optional_api_key_auth(self) -> None:
         app = self._make_app(api_key="my-secret-key")
 

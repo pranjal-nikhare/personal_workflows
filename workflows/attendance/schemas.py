@@ -138,6 +138,11 @@ class CalendarMonthResponse(BaseModel):
     quarter_summary: QuarterSummaryResponse
 
 
+class DashboardResponse(BaseModel):
+    status: StatusResponse
+    calendar: CalendarMonthResponse
+
+
 class DayMutationResponse(BaseModel):
     """Response returned after updating or resetting a day override."""
 

@@ -18,6 +18,7 @@ from workflows.attendance.repository import (
 )
 from workflows.attendance.schemas import (
     CalendarMonthResponse,
+    DashboardResponse,
     DayMutationResponse,
     DayOverrideInput,
     QuarterDetailResponse,
@@ -114,6 +115,16 @@ def get_status(
 ) -> StatusResponse:
     """Get current in-office status, active timer, and today's sessions."""
     return service.get_status()
+
+
+@router.get("/dashboard", response_model=DashboardResponse)
+def get_dashboard(
+    year: int | None = Query(default=None, ge=2000, le=2100),
+    month: int | None = Query(default=None, ge=1, le=12),
+    service: AttendanceService = Depends(get_attendance_service),
+) -> DashboardResponse:
+    """Load the live timer and selected month in one authenticated request."""
+    return service.get_dashboard(year, month)
 
 
 @router.get("/calendar", response_model=CalendarMonthResponse)

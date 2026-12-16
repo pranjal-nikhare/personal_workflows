@@ -17,6 +17,7 @@ from workflows.attendance.schemas import (
     ActiveSessionResponse,
     CalendarDayResponse,
     CalendarMonthResponse,
+    DashboardResponse,
     DayMutationResponse,
     DayRecord,
     QuarterDetailResponse,
@@ -281,15 +282,26 @@ class AttendanceService:
 
     def check_in(self) -> ShortcutActionResponse:
         """Start an in-office session for today (idempotent if already checked in today)."""
+        return self._change_session("check-in")
+
+    def check_out(self) -> ShortcutActionResponse:
+        return self._change_session("check-out")
+
+    def toggle(self) -> ShortcutActionResponse:
+        return self._change_session("toggle")
+
+    def _change_session(self, action: str) -> ShortcutActionResponse:
         now = self._now()
         today = now.date()
-        active = self._repo.get_active_session()
+        active, day_record, today_sessions = self._repo.get_status_snapshot(today)
+        if action == "check-out" or (
+            action == "toggle" and active is not None and active.day_date == today
+        ):
+            return self._finish_session(now, active, day_record, today_sessions)
 
         if active is not None and active.day_date == today:
-            today_sessions = self._repo.get_sessions_in_range(today, today)
-            today_seconds = sum(self._session_seconds(s, now) for s in today_sessions)
             day_resp = self._build_day_response(
-                today, self._repo.get_day(today), today_sessions, today, now
+                today, day_record, today_sessions, today, now
             )
             session_minutes = self._session_seconds(active, now) // 60
             return ShortcutActionResponse(
@@ -299,7 +311,7 @@ class AttendanceService:
                 checked_in_at=active.check_in_at.astimezone(self._tz),
                 checked_out_at=None,
                 session_minutes=session_minutes,
-                today_minutes=today_seconds // 60,
+                today_minutes=day_resp.total_office_minutes,
                 day_status=day_resp.effective_status,
                 message=f"Already checked in since {active.check_in_at.astimezone(self._tz).strftime('%I:%M %p')}.",
             )
@@ -314,9 +326,8 @@ class AttendanceService:
                 auto_closed=True,
             )
 
-        day_record = self._repo.ensure_day(today)
         created = self._repo.create_session(today, now)
-        today_sessions = self._repo.get_sessions_in_range(today, today)
+        today_sessions.append(created)
         day_resp = self._build_day_response(today, day_record, today_sessions, today, now)
 
         return ShortcutActionResponse(
@@ -331,16 +342,15 @@ class AttendanceService:
             message=f"Checked in at {now.strftime('%I:%M %p')}.",
         )
 
-    def check_out(self) -> ShortcutActionResponse:
-        """Stop the active in-office session and record duration."""
-        now = self._now()
+    def _finish_session(
+        self, now: datetime, active: SessionRecord | None,
+        day_record: DayRecord | None, today_sessions: list[SessionRecord],
+    ) -> ShortcutActionResponse:
         today = now.date()
-        active = self._repo.get_active_session()
 
         if active is None:
-            today_sessions = self._repo.get_sessions_in_range(today, today)
             day_resp = self._build_day_response(
-                today, self._repo.get_day(today), today_sessions, today, now
+                today, day_record, today_sessions, today, now
             )
             return ShortcutActionResponse(
                 action="no_active_session",
@@ -362,9 +372,13 @@ class AttendanceService:
             auto_closed=False,
         )
         ref_date = closed.day_date
-        ref_sessions = self._repo.get_sessions_in_range(ref_date, ref_date)
+        if ref_date == today:
+            ref_sessions = [closed if s.id == closed.id else s for s in today_sessions]
+        else:
+            days, ref_sessions = self._repo.get_days_and_sessions_in_range(ref_date, ref_date)
+            day_record = days.get(ref_date)
         day_resp = self._build_day_response(
-            ref_date, self._repo.get_day(ref_date), ref_sessions, today, now
+            ref_date, day_record, ref_sessions, today, now
         )
         session_minutes = duration_seconds // 60
 
@@ -383,17 +397,11 @@ class AttendanceService:
             ),
         )
 
-    def toggle(self) -> ShortcutActionResponse:
-        """Check out if currently checked in today, otherwise check in."""
-        now = self._now()
-        active = self._repo.get_active_session()
-        if active is not None and active.day_date == now.date():
-            return self.check_out()
-        return self.check_in()
-
     def get_status(self) -> StatusResponse:
         """Return live office presence and today's tracked sessions."""
-        now = self._now()
+        return self._status_at(self._now())
+
+    def _status_at(self, now: datetime) -> StatusResponse:
         today = now.date()
         active, today_record, today_sessions = self._repo.get_status_snapshot(today)
         day_resp = self._build_day_response(
@@ -423,7 +431,18 @@ class AttendanceService:
         self, year: int | None = None, month: int | None = None
     ) -> CalendarMonthResponse:
         """Return calendar days for the requested month along with quarter summary."""
+        return self._calendar_at(self._now(), year, month)
+
+    def get_dashboard(self, year: int | None, month: int | None) -> DashboardResponse:
         now = self._now()
+        return DashboardResponse(
+            status=self._status_at(now),
+            calendar=self._calendar_at(now, year, month),
+        )
+
+    def _calendar_at(
+        self, now: datetime, year: int | None, month: int | None
+    ) -> CalendarMonthResponse:
         target_year = year if year is not None else now.year
         target_month = month if month is not None else now.month
         quarter = quarter_for_month(target_month)
@@ -519,34 +538,31 @@ class AttendanceService:
         self, day_date: date, status: DayStatus, note: str | None = None
     ) -> DayMutationResponse:
         """Manually set a calendar day's status (office, leave, holiday, office_work, wfh)."""
-        day_record = self._repo.upsert_day_override(
+        self._repo.upsert_day_override(
             day_date=day_date,
             manual_status=status,
             note=note.strip() if note else None,
         )
-        return self._day_mutation_response(day_date, day_record)
+        return self._day_mutation_response(day_date)
 
     def clear_day_override(self, day_date: date) -> DayMutationResponse:
         """Clear a day's manual override and revert to automatic tracking."""
-        day_record = self._repo.upsert_day_override(
+        self._repo.upsert_day_override(
             day_date=day_date,
             manual_status=None,
             note=None,
         )
-        return self._day_mutation_response(day_date, day_record)
+        return self._day_mutation_response(day_date)
 
     def delete_session(self, day_date: date, session_id: str) -> DayMutationResponse | None:
         """Remove a single check-in without changing manual status or other sessions."""
         if not self._repo.delete_session(day_date, session_id):
             return None
-        return self._day_mutation_response(day_date, self._repo.get_day(day_date))
+        return self._day_mutation_response(day_date)
 
-    def _day_mutation_response(
-        self, day_date: date, day_record: DayRecord | None
-    ) -> DayMutationResponse:
+    def _day_mutation_response(self, day_date: date) -> DayMutationResponse:
         now = self._now()
-        sessions = self._repo.get_sessions_in_range(day_date, day_date)
-        day_resp = self._build_day_response(day_date, day_record, sessions, now.date(), now)
         quarter = quarter_for_month(day_date.month)
-        summary, _ = self._compute_quarter_summary(day_date.year, quarter, now)
+        summary, days = self._compute_quarter_summary(day_date.year, quarter, now)
+        day_resp = days[(day_date - summary.start_date).days]
         return DayMutationResponse(day=day_resp, quarter_summary=summary)
