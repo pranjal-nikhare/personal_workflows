@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.local_data/
+.env
+.DS_Store
+.pytest_cache/
+
+/Connect redmi.command

@@ -1,0 +1,536 @@
+import { getRuntimeConfig } from './config.js';
+
+const MONTH_NAMES = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
+
+const STATUS_LABELS = {
+  office: 'Office',
+  office_work: 'Office Work',
+  leave: 'Leave',
+  wfh: 'WFH',
+  weekend: 'Weekend',
+  upcoming: 'Upcoming',
+};
+
+const state = {
+  year: null,
+  month: null,
+  quarter: null,
+  selectedDay: null,
+  statusData: null,
+  calendarData: null,
+  timerHandle: null,
+  activeStartedAtMs: null,
+};
+
+const els = {
+  timezoneSubtitle: document.getElementById('timezoneSubtitle'),
+  liveStatusPill: document.getElementById('liveStatusPill'),
+  liveStatusLabel: document.getElementById('liveStatusLabel'),
+  liveTimer: document.getElementById('liveTimer'),
+  quickToggleBtn: document.getElementById('quickToggleBtn'),
+  openSettingsBtn: document.getElementById('openSettingsBtn'),
+  bannerSettingsBtn: document.getElementById('bannerSettingsBtn'),
+  connectionBanner: document.getElementById('connectionBanner'),
+  connectionBannerMsg: document.getElementById('connectionBannerMsg'),
+  qtdQuarterLabel: document.getElementById('qtdQuarterLabel'),
+  qtdPercent: document.getElementById('qtdPercent'),
+  qtdRatio: document.getElementById('qtdRatio'),
+  qtdProgressFill: document.getElementById('qtdProgressFill'),
+  qtdTargetMarker: document.getElementById('qtdTargetMarker'),
+  targetChip: document.getElementById('targetChip'),
+  fullPercent: document.getElementById('fullPercent'),
+  fullRatio: document.getElementById('fullRatio'),
+  fullProgressFill: document.getElementById('fullProgressFill'),
+  fullTargetMarker: document.getElementById('fullTargetMarker'),
+  targetGuidance: document.getElementById('targetGuidance'),
+  totalHoursLabel: document.getElementById('totalHoursLabel'),
+  countOffice: document.getElementById('countOffice'),
+  countOfficeWork: document.getElementById('countOfficeWork'),
+  countLeave: document.getElementById('countLeave'),
+  countWfh: document.getElementById('countWfh'),
+  monthTitle: document.getElementById('monthTitle'),
+  prevMonthBtn: document.getElementById('prevMonthBtn'),
+  nextMonthBtn: document.getElementById('nextMonthBtn'),
+  todayBtn: document.getElementById('todayBtn'),
+  calendarGrid: document.getElementById('calendarGrid'),
+  quarterTabs: Array.from(document.querySelectorAll('.tab-btn[data-quarter]')),
+  dayDialog: document.getElementById('dayDialog'),
+  dayDialogForm: document.getElementById('dayDialogForm'),
+  dayDialogTitle: document.getElementById('dayDialogTitle'),
+  dayDialogSubtitle: document.getElementById('dayDialogSubtitle'),
+  dayTrackedTotal: document.getElementById('dayTrackedTotal'),
+  daySessionList: document.getElementById('daySessionList'),
+  dayNoteInput: document.getElementById('dayNoteInput'),
+  resetDayOverrideBtn: document.getElementById('resetDayOverrideBtn'),
+  closeDayDialogBtn: document.getElementById('closeDayDialogBtn'),
+  cancelDayDialogBtn: document.getElementById('cancelDayDialogBtn'),
+  settingsDialog: document.getElementById('settingsDialog'),
+  settingsDialogForm: document.getElementById('settingsDialogForm'),
+  apiBaseUrlInput: document.getElementById('apiBaseUrlInput'),
+  apiKeyInput: document.getElementById('apiKeyInput'),
+  settingsTestResult: document.getElementById('settingsTestResult'),
+  closeSettingsDialogBtn: document.getElementById('closeSettingsDialogBtn'),
+  testConnectionBtn: document.getElementById('testConnectionBtn'),
+  resetSettingsBtn: document.getElementById('resetSettingsBtn'),
+};
+
+function installClosedByFallback(dialog) {
+  if ('closedBy' in HTMLDialogElement.prototype) return;
+  dialog.addEventListener('click', (event) => {
+    if (event.target !== dialog) return;
+    const rect = dialog.getBoundingClientRect();
+    const isInside =
+      rect.top <= event.clientY &&
+      event.clientY <= rect.top + rect.height &&
+      rect.left <= event.clientX &&
+      event.clientX <= rect.left + rect.width;
+    if (!isInside) {
+      dialog.close();
+    }
+  });
+}
+
+function parseIsoDateParts(isoDate) {
+  if (typeof Temporal !== 'undefined' && Temporal.PlainDate) {
+    const plain = Temporal.PlainDate.from(isoDate);
+    return { year: plain.year, month: plain.month, day: plain.day };
+  }
+  const [y, m, d] = isoDate.split('-').map(Number);
+  return { year: y, month: m, day: d };
+}
+
+function formatPlainDateLabel(isoDate) {
+  const { year, month, day } = parseIsoDateParts(isoDate);
+  const weekdayNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  // Zeller-like / UTC-anchored weekday purely from integer parts (never viewer local drift)
+  const utcDayIndex = new Date(Date.UTC(year, month - 1, day)).getUTCDay();
+  const monBased = (utcDayIndex + 6) % 7;
+  return `${weekdayNames[monBased]}, ${MONTH_NAMES[month - 1]} ${day}, ${year}`;
+}
+
+function formatDurationClock(totalSeconds) {
+  const safe = Math.max(0, Math.floor(totalSeconds));
+  const hrs = String(Math.floor(safe / 3600)).padStart(2, '0');
+  const mins = String(Math.floor((safe % 3600) / 60)).padStart(2, '0');
+  const secs = String(safe % 60).padStart(2, '0');
+  return `${hrs}:${mins}:${secs}`;
+}
+
+function formatHoursMinutes(totalMinutes) {
+  const hrs = Math.floor(totalMinutes / 60);
+  const mins = totalMinutes % 60;
+  if (hrs === 0) return `${mins}m`;
+  return `${hrs}h ${mins}m`;
+}
+
+function formatTimeShort(isoTimestamp) {
+  const dt = new Date(isoTimestamp);
+  return dt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+}
+
+async function apiFetch(path, options = {}) {
+  const cfg = getRuntimeConfig();
+  const headers = new Headers(options.headers || {});
+  if (cfg.apiKey) {
+    headers.set('X-API-Key', cfg.apiKey);
+  }
+  if (options.body && !headers.has('Content-Type')) {
+    headers.set('Content-Type', 'application/json');
+  }
+
+  const response = await fetch(`${cfg.apiBaseUrl}${path}`, {
+    ...options,
+    headers,
+  });
+
+  if (!response.ok) {
+    let detail = `HTTP ${response.status}`;
+    try {
+      const errBody = await response.json();
+      if (errBody.detail) detail = errBody.detail;
+    } catch {
+      // keep default HTTP status message
+    }
+    throw new Error(detail);
+  }
+  return response.json();
+}
+
+function stopLiveTimer() {
+  if (state.timerHandle !== null) {
+    clearInterval(state.timerHandle);
+    state.timerHandle = null;
+  }
+}
+
+function renderLiveStatus(statusData) {
+  state.statusData = statusData;
+  els.timezoneSubtitle.textContent = `Today: ${statusData.today} (${statusData.timezone})`;
+
+  stopLiveTimer();
+  if (statusData.is_in_office && statusData.active_session) {
+    els.liveStatusPill.dataset.state = 'active';
+    els.liveStatusLabel.textContent = 'In Office';
+    els.liveTimer.hidden = false;
+    els.quickToggleBtn.textContent = 'Check Out';
+
+    const baseElapsed = statusData.active_session.elapsed_seconds;
+    const syncedAtMs = Date.now();
+    const updateTick = () => {
+      const extraSec = Math.floor((Date.now() - syncedAtMs) / 1000);
+      els.liveTimer.textContent = formatDurationClock(baseElapsed + extraSec);
+    };
+    updateTick();
+    state.timerHandle = setInterval(updateTick, 1000);
+  } else {
+    els.liveStatusPill.dataset.state = 'idle';
+    els.liveStatusLabel.textContent =
+      statusData.today_total_seconds > 0
+        ? `Logged ${formatHoursMinutes(Math.floor(statusData.today_total_seconds / 60))} today`
+        : 'Not checked in';
+    els.liveTimer.hidden = true;
+    els.quickToggleBtn.textContent = 'Check In';
+  }
+}
+
+function renderQuarterSummary(summary) {
+  const targetPct = Math.min(100, Math.max(0, summary.target_percentage));
+  els.qtdQuarterLabel.textContent = `Q${summary.quarter} ${summary.year}`;
+  els.targetChip.textContent = `Target ${targetPct}%`;
+
+  els.qtdPercent.textContent = `${summary.qtd_percentage.toFixed(1)}%`;
+  els.qtdRatio.textContent = `${summary.wfo_days_qtd} / ${summary.working_days_qtd} working days`;
+  els.qtdProgressFill.style.width = `${Math.min(100, summary.qtd_percentage)}%`;
+  els.qtdTargetMarker.style.left = `${targetPct}%`;
+
+  els.fullPercent.textContent = `${summary.full_quarter_percentage.toFixed(1)}%`;
+  els.fullRatio.textContent = `${summary.wfo_days_full} / ${summary.working_days_full} working days`;
+  els.fullProgressFill.style.width = `${Math.min(100, summary.full_quarter_percentage)}%`;
+  els.fullTargetMarker.style.left = `${targetPct}%`;
+
+  if (summary.days_needed_for_target === 0) {
+    els.targetGuidance.textContent = `Target of ${targetPct}% achieved for Q${summary.quarter}.`;
+  } else if (summary.days_needed_for_target > summary.remaining_weekdays) {
+    els.targetGuidance.textContent = `Need ${summary.days_needed_for_target} more office days (${summary.remaining_weekdays} weekdays remaining).`;
+  } else {
+    els.targetGuidance.textContent = `Need ${summary.days_needed_for_target} more office day(s) across ${summary.remaining_weekdays} remaining weekdays.`;
+  }
+
+  els.totalHoursLabel.textContent = `${formatHoursMinutes(summary.total_office_minutes)} in office`;
+  els.countOffice.textContent = String(summary.office_days_full);
+  els.countOfficeWork.textContent = String(summary.office_work_days_full);
+  els.countLeave.textContent = String(summary.leave_days_full);
+  els.countWfh.textContent = String(summary.wfh_days_qtd);
+}
+
+function renderCalendar(calendarData) {
+  state.calendarData = calendarData;
+  state.year = calendarData.year;
+  state.month = calendarData.month;
+  state.quarter = calendarData.quarter;
+
+  els.monthTitle.textContent = `${MONTH_NAMES[calendarData.month - 1]} ${calendarData.year}`;
+  for (const tab of els.quarterTabs) {
+    const q = Number(tab.dataset.quarter);
+    const active = q === calendarData.quarter;
+    tab.classList.toggle('is-active', active);
+    tab.setAttribute('aria-selected', active ? 'true' : 'false');
+  }
+
+  renderQuarterSummary(calendarData.quarter_summary);
+
+  els.calendarGrid.replaceChildren();
+  if (!calendarData.days.length) return;
+
+  const leadingEmpty = calendarData.days[0].day_of_week;
+  for (let i = 0; i < leadingEmpty; i += 1) {
+    const spacer = document.createElement('div');
+    spacer.className = 'day-spacer';
+    spacer.setAttribute('aria-hidden', 'true');
+    els.calendarGrid.appendChild(spacer);
+  }
+
+  for (const day of calendarData.days) {
+    const { day: dayNum } = parseIsoDateParts(day.date);
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'day-cell';
+    if (day.is_today) btn.classList.add('is-today');
+    btn.dataset.status = day.effective_status;
+    btn.dataset.date = day.date;
+
+    const statusLabel = STATUS_LABELS[day.effective_status] || day.effective_status;
+    btn.setAttribute(
+      'aria-label',
+      `${formatPlainDateLabel(day.date)}: ${statusLabel}${day.is_overridden ? ' (manual)' : ''}`
+    );
+
+    const topRow = document.createElement('div');
+    topRow.className = 'day-cell-top';
+    const numSpan = document.createElement('span');
+    numSpan.className = 'day-num';
+    numSpan.textContent = String(dayNum);
+    topRow.appendChild(numSpan);
+
+    if (day.is_overridden) {
+      const dot = document.createElement('span');
+      dot.className = 'override-dot';
+      dot.title = 'Manually set';
+      topRow.appendChild(dot);
+    }
+
+    const bottomRow = document.createElement('div');
+    bottomRow.className = 'day-cell-bottom';
+    const statusTag = document.createElement('span');
+    statusTag.className = 'day-status-tag';
+    statusTag.textContent = statusLabel;
+    bottomRow.appendChild(statusTag);
+
+    if (day.total_office_minutes > 0) {
+      const hoursTag = document.createElement('span');
+      hoursTag.className = 'day-hours';
+      hoursTag.textContent = formatHoursMinutes(day.total_office_minutes);
+      bottomRow.appendChild(hoursTag);
+    }
+
+    btn.append(topRow, bottomRow);
+    btn.addEventListener('click', () => openDayDialog(day));
+    els.calendarGrid.appendChild(btn);
+  }
+}
+
+function openDayDialog(day) {
+  state.selectedDay = day;
+  els.dayDialogTitle.textContent = formatPlainDateLabel(day.date);
+  els.dayDialogSubtitle.textContent = day.is_overridden
+    ? 'Manual Override Active'
+    : 'Automatic Status';
+  els.dayTrackedTotal.textContent = formatHoursMinutes(day.total_office_minutes);
+
+  els.daySessionList.replaceChildren();
+  for (const session of day.sessions) {
+    const li = document.createElement('li');
+    const inText = formatTimeShort(session.check_in_at);
+    const outText = session.check_out_at
+      ? formatTimeShort(session.check_out_at)
+      : 'Active';
+    const durMin =
+      session.duration_seconds !== null
+        ? Math.floor(session.duration_seconds / 60)
+        : null;
+    li.textContent =
+      durMin !== null
+        ? `${inText} – ${outText} (${formatHoursMinutes(durMin)})${session.auto_closed ? ' [auto-closed]' : ''}`
+        : `${inText} – ${outText}`;
+    els.daySessionList.appendChild(li);
+  }
+
+  const defaultChoice =
+    day.manual_status ||
+    (['office', 'office_work', 'leave', 'wfh'].includes(day.effective_status)
+      ? day.effective_status
+      : 'office');
+
+  const radios = els.dayDialogForm.querySelectorAll('input[name="dayStatus"]');
+  for (const radio of radios) {
+    radio.checked = radio.value === defaultChoice;
+  }
+
+  els.dayNoteInput.value = day.note || '';
+  els.resetDayOverrideBtn.hidden = !day.is_overridden;
+  els.dayDialog.showModal();
+}
+
+function openSettingsDialog() {
+  const cfg = getRuntimeConfig();
+  els.apiBaseUrlInput.value = cfg.apiBaseUrl;
+  els.apiKeyInput.value = cfg.apiKey;
+  els.settingsTestResult.textContent = '';
+  els.settingsDialog.showModal();
+}
+
+async function refreshAll() {
+  try {
+    const statusData = await apiFetch('/api/v1/attendance/status');
+    renderLiveStatus(statusData);
+
+    if (state.year === null || state.month === null) {
+      const todayParts = parseIsoDateParts(statusData.today);
+      state.year = todayParts.year;
+      state.month = todayParts.month;
+    }
+
+    const calendarData = await apiFetch(
+      `/api/v1/attendance/calendar?year=${state.year}&month=${state.month}`
+    );
+    renderCalendar(calendarData);
+    els.connectionBanner.hidden = true;
+  } catch (err) {
+    els.connectionBanner.hidden = false;
+    els.connectionBannerMsg.textContent = err.message;
+  }
+}
+
+async function loadCalendarMonth(year, month) {
+  try {
+    const calendarData = await apiFetch(
+      `/api/v1/attendance/calendar?year=${year}&month=${month}`
+    );
+    renderCalendar(calendarData);
+    els.connectionBanner.hidden = true;
+  } catch (err) {
+    els.connectionBanner.hidden = false;
+    els.connectionBannerMsg.textContent = err.message;
+  }
+}
+
+els.quickToggleBtn.addEventListener('click', async () => {
+  els.quickToggleBtn.disabled = true;
+  try {
+    await apiFetch('/api/v1/attendance/toggle', { method: 'POST' });
+    await refreshAll();
+  } catch (err) {
+    els.connectionBanner.hidden = false;
+    els.connectionBannerMsg.textContent = err.message;
+  } finally {
+    els.quickToggleBtn.disabled = false;
+  }
+});
+
+els.prevMonthBtn.addEventListener('click', () => {
+  if (state.year === null || state.month === null) return;
+  let y = state.year;
+  let m = state.month - 1;
+  if (m < 1) {
+    m = 12;
+    y -= 1;
+  }
+  loadCalendarMonth(y, m);
+});
+
+els.nextMonthBtn.addEventListener('click', () => {
+  if (state.year === null || state.month === null) return;
+  let y = state.year;
+  let m = state.month + 1;
+  if (m > 12) {
+    m = 1;
+    y += 1;
+  }
+  loadCalendarMonth(y, m);
+});
+
+els.todayBtn.addEventListener('click', async () => {
+  state.year = null;
+  state.month = null;
+  await refreshAll();
+});
+
+for (const tab of els.quarterTabs) {
+  tab.addEventListener('click', () => {
+    const quarter = Number(tab.dataset.quarter);
+    const targetYear = state.year || new Date().getFullYear();
+    const startMonth = (quarter - 1) * 3 + 1;
+    loadCalendarMonth(targetYear, startMonth);
+  });
+}
+
+els.dayDialogForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  if (!state.selectedDay) return;
+  const selected = els.dayDialogForm.querySelector(
+    'input[name="dayStatus"]:checked'
+  );
+  if (!selected) return;
+
+  try {
+    await apiFetch(`/api/v1/attendance/days/${state.selectedDay.date}`, {
+      method: 'PUT',
+      body: JSON.stringify({
+        status: selected.value,
+        note: els.dayNoteInput.value.trim() || null,
+      }),
+    });
+    els.dayDialog.close();
+    await refreshAll();
+  } catch (err) {
+    els.connectionBanner.hidden = false;
+    els.connectionBannerMsg.textContent = err.message;
+  }
+});
+
+els.resetDayOverrideBtn.addEventListener('click', async () => {
+  if (!state.selectedDay) return;
+  try {
+    await apiFetch(
+      `/api/v1/attendance/days/${state.selectedDay.date}/override`,
+      { method: 'DELETE' }
+    );
+    els.dayDialog.close();
+    await refreshAll();
+  } catch (err) {
+    els.connectionBanner.hidden = false;
+    els.connectionBannerMsg.textContent = err.message;
+  }
+});
+
+els.closeDayDialogBtn.addEventListener('click', () => els.dayDialog.close());
+els.cancelDayDialogBtn.addEventListener('click', () => els.dayDialog.close());
+
+els.openSettingsBtn.addEventListener('click', openSettingsDialog);
+els.bannerSettingsBtn.addEventListener('click', openSettingsDialog);
+els.closeSettingsDialogBtn.addEventListener('click', () =>
+  els.settingsDialog.close()
+);
+
+els.testConnectionBtn.addEventListener('click', async () => {
+  const base = els.apiBaseUrlInput.value.trim().replace(/\/+$/, '');
+  const key = els.apiKeyInput.value.trim();
+  els.settingsTestResult.textContent = 'Testing connection…';
+  try {
+    const headers = new Headers();
+    if (key) headers.set('X-API-Key', key);
+    const resp = await fetch(`${base}/api/v1/attendance/status`, { headers });
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    const data = await resp.json();
+    els.settingsTestResult.textContent = `Connected (${data.timezone}).`;
+  } catch (err) {
+    els.settingsTestResult.textContent = `Connection failed: ${err.message}`;
+  }
+});
+
+els.settingsDialogForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  localStorage.setItem(
+    'mi_api_base_url',
+    els.apiBaseUrlInput.value.trim().replace(/\/+$/, '')
+  );
+  localStorage.setItem('mi_api_key', els.apiKeyInput.value.trim());
+  els.settingsDialog.close();
+  await refreshAll();
+});
+
+els.resetSettingsBtn.addEventListener('click', async () => {
+  localStorage.removeItem('mi_api_base_url');
+  localStorage.removeItem('mi_api_key');
+  const cfg = getRuntimeConfig();
+  els.apiBaseUrlInput.value = cfg.apiBaseUrl;
+  els.apiKeyInput.value = cfg.apiKey;
+  els.settingsTestResult.textContent = 'Reset to defaults.';
+});
+
+installClosedByFallback(els.dayDialog);
+installClosedByFallback(els.settingsDialog);
+refreshAll();
